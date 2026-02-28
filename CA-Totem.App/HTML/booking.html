@@ -1,0 +1,1298 @@
+<!doctype html>
+<html lang="it">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
+    <title>Totem - Registrazione Visitatore</title>
+    <link rel="stylesheet" href="common.css">
+
+    <style>
+        /* ===== STILI SPECIFICI REGISTRAZIONE ===== */
+
+        html, body {
+            overflow: hidden;
+        }
+
+        /* Bottone Indietro */
+        .btn-back {
+            position: fixed;
+            top: 140px;
+            left: 20px;
+            width: 90px;
+            height: 90px;
+            background: var(--accent);
+            border-radius: 50%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            box-shadow: 0 4px 12px rgba(0,0,0,.2);
+            z-index: 1000;
+            transition: transform .2s ease;
+        }
+
+            .btn-back:hover {
+                transform: scale(1.05);
+            }
+
+            .btn-back:active {
+                transform: scale(.95);
+            }
+
+            .btn-back svg {
+                width: 64px;
+                height: 64px;
+                fill: #fff;
+            }
+
+        /* Layout a due colonne */
+        main {
+            flex: 1;
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 30px;
+            padding: 30px;
+            overflow: hidden;
+        }
+
+        .column {
+            display: flex;
+            flex-direction: column;
+            gap: 12px;
+            overflow: hidden;
+        }
+
+        .column-title {
+            text-align: center;
+            font-size: 22px;
+            font-weight: 700;
+            color: var(--accent);
+            line-height: 1.3;
+        }
+
+        /* Card e Form */
+        .card {
+            background: var(--card);
+            border-radius: var(--radius);
+            padding: 30px;
+            box-shadow: 0 8px 18px rgba(0,0,0,.08);
+            flex: 1;
+            overflow: auto;
+        }
+
+        .form-grid {
+            display: grid;
+            grid-template-columns: repeat(6, 1fr);
+            gap: 10px;
+        }
+
+        .field {
+            display: flex;
+            flex-direction: column;
+            gap: 5px;
+            padding-top: 10px;
+        }
+
+            .field.third {
+                grid-column: span 2;
+            }
+
+            .field.half {
+                grid-column: span 3;
+            }
+
+            .field.full {
+                grid-column: span 6;
+            }
+
+        label {
+            font-weight: 700;
+            color: var(--muted);
+            font-size: 19px;
+        }
+
+        input, textarea {
+            height: var(--input-h);
+            font-size: var(--font);
+            padding: 10px 14px;
+            border-radius: 14px;
+            border: 2px solid var(--border);
+            outline: none;
+        }
+
+        textarea {
+            height: 100px;
+            resize: none;
+        }
+
+            input:focus, textarea:focus {
+                border-color: var(--accent);
+                box-shadow: 0 0 0 4px rgba(0,44,97,.2);
+            }
+
+        .required {
+            color: #dc2626;
+        }
+
+        /* Preview scansione */
+        .preview-card {
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+        }
+
+        .preview {
+            flex: 1;
+            border: 3px dashed rgba(0,44,97,.35);
+            border-radius: 16px;
+            background: rgba(0,44,97,.05);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            overflow: hidden;
+        }
+
+            .preview img {
+                max-width: 100%;
+                max-height: 100%;
+                object-fit: contain;
+                display: none;
+            }
+
+            .preview .hint {
+                text-align: center;
+                color: var(--muted);
+                font-weight: 700;
+                font-size: 18px;
+                padding: 20px;
+            }
+
+        .scan-actions {
+            display: flex;
+            gap: 12px;
+            margin-top: 12px;
+            justify-content: center;
+        }
+
+        .btn-scan, .btn-delete-scan {
+            background: #fff;
+            font-size: 22px;
+            height: 70px;
+            padding: 0 40px;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 12px;
+        }
+
+        .btn-delete-scan.hidden {
+            display: none;
+        }
+
+        .btn-scan svg, .btn-delete-scan svg {
+            width: 32px;
+            height: 32px;
+            fill: currentColor;
+            flex-shrink: 0;
+        }
+
+        .btn-scan {
+            color: var(--accent);
+            border: 3px solid var(--accent);
+        }
+
+            .btn-scan:active {
+                transform: scale(.98);
+            }
+
+        .btn-delete-scan {
+            color: #dc2626;
+            border: 3px solid #dc2626;
+        }
+
+            .btn-delete-scan:active {
+                transform: scale(.98);
+            }
+
+        /* Camera Overlay */
+        .camera-overlay {
+            position: fixed;
+            inset: 0;
+            background: rgba(0,0,0,0.75);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            z-index: 9999;
+        }
+
+            .camera-overlay.hidden {
+                display: none;
+            }
+
+        .camera-panel {
+            background: #000;
+            padding: 20px;
+            border-radius: 20px;
+            max-width: 90vw;
+            max-height: 90vh;
+            display: flex;
+            flex-direction: column;
+            gap: 16px;
+            align-items: center;
+        }
+
+        .camera-video-area {
+            width: 80vw;
+            max-width: 900px;
+            height: 60vh;
+            position: relative;
+            border-radius: 16px;
+            background: #111;
+            overflow: hidden;
+        }
+
+            .camera-video-area video {
+                width: 100%;
+                height: 100%;
+                border-radius: 16px;
+                object-fit: cover;
+                opacity: 0;
+                transition: opacity .2s ease;
+            }
+
+            .camera-video-area video.ready {
+                opacity: 1;
+            }
+
+        .spinner {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            margin: -32px 0 0 -32px;
+            width: 64px;
+            height: 64px;
+            border: 6px solid rgba(255,255,255,.2);
+            border-top-color: #fff;
+            border-radius: 50%;
+            animation: spin .8s linear infinite;
+        }
+
+        @keyframes spin {
+            to { transform: rotate(360deg); }
+        }
+
+        .camera-actions {
+            display: flex;
+            gap: 20px;
+        }
+
+        .btn-cam {
+            min-width: 220px;
+            height: 72px;
+            font-size: 28px;
+            font-weight: 400;
+            text-transform: uppercase;
+            color: #fff;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 12px;
+        }
+
+        .btn-cam svg {
+            width: 30px;
+            height: 30px;
+            fill: #fff;
+            flex-shrink: 0;
+        }
+
+        .btn-cam.primary {
+            background: var(--accent);
+        }
+
+        .btn-cam.secondary {
+            background: #6b7280;
+        }
+
+        /* Error Overlay */
+        .error-overlay {
+            position: fixed;
+            inset: 0;
+            background: rgba(0,0,0,0.75);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            z-index: 9999;
+        }
+
+            .error-overlay.hidden {
+                display: none;
+            }
+
+        .error-panel {
+            background: #fff;
+            padding: 50px 60px;
+            border-radius: 20px;
+            max-width: 600px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 24px;
+            text-align: center;
+            box-shadow: 0 20px 50px rgba(0,0,0,.3);
+        }
+
+        .error-icon {
+            width: 80px;
+            height: 80px;
+            background: #fef2f2;
+            border-radius: 50%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+            .error-icon svg {
+                width: 48px;
+                height: 48px;
+                fill: #dc2626;
+            }
+
+        .error-title {
+            font-size: 28px;
+            font-weight: 800;
+            color: #dc2626;
+        }
+
+        .error-message {
+            font-size: 20px;
+            color: var(--text);
+            line-height: 1.4;
+        }
+
+        .btn-error-close {
+            min-width: 200px;
+            height: 64px;
+            font-size: 24px;
+            background: #dc2626;
+            color: #fff;
+        }
+
+            .btn-error-close:active {
+                transform: scale(.98);
+            }
+
+        /* Success Overlay */
+        .success-overlay {
+            position: fixed;
+            inset: 0;
+            background: rgba(0,0,0,0.75);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            z-index: 9999;
+        }
+
+            .success-overlay.hidden {
+                display: none;
+            }
+
+        .success-panel {
+            background: #fff;
+            padding: 50px 60px;
+            border-radius: 20px;
+            max-width: 600px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 24px;
+            text-align: center;
+            box-shadow: 0 20px 50px rgba(0,0,0,.3);
+        }
+
+        .success-icon {
+            width: 80px;
+            height: 80px;
+            background: #f0fdf4;
+            border-radius: 50%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+            .success-icon svg {
+                width: 48px;
+                height: 48px;
+                fill: #16a34a;
+            }
+
+        .success-title {
+            font-size: 28px;
+            font-weight: 800;
+            color: #16a34a;
+        }
+
+        .success-message {
+            font-size: 20px;
+            color: var(--text);
+            line-height: 1.4;
+        }
+
+        /* Autocomplete cognome */
+        .suggestions-dropdown {
+            position: fixed;
+            background: #fff;
+            border: 2px solid var(--accent);
+            border-radius: 14px;
+            box-shadow: 0 8px 20px rgba(0,0,0,.15);
+            z-index: 9000;
+            max-height: 280px;
+            overflow-y: auto;
+        }
+
+        .suggestions-title {
+            padding: 10px 16px 8px;
+            font-size: 16px;
+            font-weight: 700;
+            color: var(--muted);
+            border-bottom: 1px solid var(--border);
+            text-transform: uppercase;
+            letter-spacing: 0.05em;
+        }
+
+        .suggestions-dropdown.hidden {
+            display: none;
+        }
+
+        .suggestion-item {
+            padding: 14px 16px;
+            font-size: 19px;
+            cursor: pointer;
+            border-bottom: 1px solid var(--border);
+            line-height: 1.3;
+        }
+
+        .suggestion-item:last-child {
+            border-bottom: none;
+        }
+
+        .suggestion-item:hover {
+            background: rgba(0,44,97,.08);
+        }
+
+        .suggestion-item .sug-name {
+            font-weight: 700;
+            color: var(--accent);
+        }
+
+        .suggestion-item .sug-detail {
+            font-size: 16px;
+            color: var(--muted);
+            margin-top: 2px;
+        }
+
+        /* ===== Tastiera Virtuale ===== */
+        .kb {
+            position: fixed;
+            bottom: 0;
+            left: 0;
+            right: 45%;
+            background: rgba(0, 28, 65, 0.72);
+            backdrop-filter: blur(8px);
+            -webkit-backdrop-filter: blur(8px);
+            padding: 10px 12px 14px;
+            z-index: 8000;
+            display: flex;
+            flex-direction: column;
+            gap: 5px;
+        }
+
+        .kb.hidden { display: none; }
+
+        /* Righe centrate (tasti a larghezza fissa) */
+        .kb-row {
+            display: flex;
+            gap: 5px;
+            justify-content: center;
+        }
+
+        /* Base comune — tasti lettera: quadrati fissi 60×60 */
+        .kb-key {
+            background: #fff;
+            border: none;
+            border-radius: 8px;
+            font-size: 24px;
+            font-weight: 600;
+            font-family: inherit;
+            color: #002261;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            box-shadow: 0 3px 0 rgba(0,0,0,.4);
+            transition: transform .07s, box-shadow .07s;
+            -webkit-user-select: none;
+            user-select: none;
+            width: 66px;
+            height: 66px;
+            flex: none;
+        }
+
+        .kb-key:active {
+            transform: translateY(2px);
+            box-shadow: 0 1px 0 rgba(0,0,0,.4);
+        }
+
+        /* Backspace, Shift, Enter: stessa altezza, più larghi */
+        .kb-key.kb-back,
+        .kb-key.kb-shift,
+        .kb-key.kb-enter {
+            width: 97px;
+            font-size: 18px;
+            background: #b8c8de;
+        }
+
+        /* ?123 / ABC: flessibili (riga 4) */
+        .kb-key.kb-num {
+            flex: 1.5;
+            width: auto;
+            font-size: 18px;
+            background: #b8c8de;
+        }
+
+        /* Barra spaziatrice */
+        .kb-key.kb-space {
+            flex: 5;
+            width: auto;
+            font-size: 18px;
+        }
+
+        /* Chiudi tastiera */
+        .kb-key.kb-close {
+            flex: 2;
+            width: auto;
+            font-size: 15px;
+            font-weight: 700;
+            background: #dc2626;
+            color: #fff;
+        }
+
+        /* Shift attivo */
+        .kb-key.kb-shift-on {
+            background: #002261;
+            color: #fff;
+        }
+    </style>
+</head>
+
+<body>
+
+    <!-- Bottone Indietro -->
+    <button class="btn-back" id="btnBack" title="Torna alla home">
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">
+            <path d="M15.41 7.41L14 6l-6 6 6 6 1.41-1.41L10.83 12z" />
+        </svg>
+    </button>
+
+    <header>
+        <div class="header-grid">
+            <div class="header-left">
+                Registrazione<br>
+                Visitatore
+            </div>
+
+            <div class="header-center">
+                <img src="logo.png" alt="Logo">
+            </div>
+
+            <div class="header-right">
+                <div class="time" id="time">--:--</div>
+                <div id="date">----</div>
+            </div>
+        </div>
+    </header>
+
+    <main>
+        <!-- COLONNA SINISTRA: Form -->
+        <div class="column">
+            <div class="column-title">
+                Compila i campi ed allega scansione documento
+            </div>
+
+            <div class="card">
+                <div class="form-grid">
+                    <div class="field half">
+                        <label>Cognome</label>
+                        <input id="cognome" type="text" autocomplete="off">
+                    </div>
+
+                    <div class="field half">
+                        <label>Nome</label>
+                        <input id="nome" type="text">
+                    </div>
+
+                    <div class="field full">
+                        <label>E-mail</label>
+                        <input id="email" type="email">
+                    </div>
+
+                    <div class="field half">
+                        <label>Azienda di appartenenza</label>
+                        <input id="azienda" type="text">
+                    </div>
+
+                    <div class="field half">
+                        <label>Rif. interno da contattare</label>
+                        <input id="rif" type="text">
+                    </div>
+
+                    <div class="field full">
+                        <label>Note</label>
+                        <textarea id="note"></textarea>
+                    </div>
+                </div>
+
+                <!-- Badge accettazione privacy -->
+                <div class="privacy-badge">
+                    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9 16.17L4.83 12l-1.42 1.41L9 19 21 7l-1.41-1.41L9 16.17z"/></svg>
+                    <span>Termini privacy accettati: rif <strong id="privacyVersionBadge"></strong></span>
+                    <button class="btn-view" id="btnViewPrivacy">vedi</button>
+                </div>
+            </div>
+        </div>
+
+        <!-- COLONNA DESTRA: Scansione -->
+        <div class="column">
+            <div class="column-title" id="scanTitle">
+                Posiziona il documento sulla piattaforma di scansione<br>
+                e premi il tasto <b>"Effettua scansione"</b>
+            </div>
+
+            <div class="card preview-card">
+                <div class="preview">
+                    <div class="hint" id="hint">Nessuna scansione effettuata</div>
+                    <img id="previewImg" alt="">
+                </div>
+            </div>
+
+            <div class="scan-actions">
+                <button class="btn-scan" id="btnScan"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><line x1="12" y1="5" x2="12" y2="19" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"/><line x1="5" y1="12" x2="19" y2="12" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"/></svg><span>Effettua scansione</span></button>
+                <button class="btn-delete-scan hidden" id="btnDeleteScan"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><line x1="6" y1="6" x2="18" y2="18" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"/><line x1="18" y1="6" x2="6" y2="18" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"/></svg><span>Cancella immagine</span></button>
+            </div>
+        </div>
+    </main>
+
+    <!-- ===== Overlay Camera ===== -->
+    <div id="cameraOverlay" class="camera-overlay hidden">
+        <div class="camera-panel">
+            <div class="camera-video-area">
+                <div class="spinner" id="camSpinner"></div>
+                <video id="cam" autoplay playsinline muted></video>
+            </div>
+
+            <div class="camera-actions">
+                <button id="btnShot" class="btn-cam primary"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 15.2a3.2 3.2 0 100-6.4 3.2 3.2 0 000 6.4z"/><path d="M9 2L7.17 4H4a2 2 0 00-2 2v12a2 2 0 002 2h16a2 2 0 002-2V6a2 2 0 00-2-2h-3.17L15 2H9zm3 15a5 5 0 110-10 5 5 0 010 10z"/></svg>Scatta</button>
+                <button id="btnCloseCam" class="btn-cam secondary"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><line x1="6" y1="6" x2="18" y2="18" stroke="#fff" stroke-width="2.5" stroke-linecap="round"/><line x1="18" y1="6" x2="6" y2="18" stroke="#fff" stroke-width="2.5" stroke-linecap="round"/></svg>Annulla</button>
+            </div>
+
+            <canvas id="canvas" style="display:none;"></canvas>
+        </div>
+    </div>
+
+    <!-- ===== Overlay Errore ===== -->
+    <div id="errorOverlay" class="error-overlay hidden">
+        <div class="error-panel">
+            <div class="error-icon">
+                <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm1 15h-2v-2h2v2zm0-4h-2V7h2v6z"/></svg>
+            </div>
+            <div class="error-title">Attenzione</div>
+            <div class="error-message" id="errorMessage"></div>
+            <button class="btn-error-close" id="btnErrorClose">Chiudi</button>
+        </div>
+    </div>
+
+    <!-- ===== Overlay Successo ===== -->
+    <div id="successOverlay" class="success-overlay hidden">
+        <div class="success-panel">
+            <div class="success-icon">
+                <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9 16.17L4.83 12l-1.42 1.41L9 19 21 7l-1.41-1.41L9 16.17z"/></svg>
+            </div>
+            <div class="success-title">Richiesta inviata!</div>
+            <div class="success-message">Tra <span id="successCountdown"></span> secondi sarà possibile effettuare una nuova richiesta.</div>
+        </div>
+    </div>
+
+    <!-- FOOTER -->
+    <footer>
+        <button class="btn-primary" id="btnSend">CONCLUDI - INVIA RICHIESTA <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="36" height="36" fill="#fff" style="vertical-align:middle;margin-left:14px;position:relative;top:-3px;"><path d="M2.01 21L23 12 2.01 3 2 10l15 2-15 2z"/></svg></button>
+    </footer>
+
+    <!-- ===== Overlay Privacy (sola lettura) ===== -->
+    <div id="privacyOverlay" class="privacy-overlay hidden">
+        <div class="privacy-dialog">
+            <div class="privacy-hdr">
+                <h2>Informativa sulla privacy — termini accettati prima dell'accesso</h2>
+            </div>
+
+            <div class="privacy-body" id="privacyBody">
+                <pre class="privacy-text" id="privacyText"></pre>
+            </div>
+
+            <div class="privacy-ftr">
+                <button class="btn-primary" id="btnPrivacyClose">Chiudi</button>
+            </div>
+
+            <!-- Freccia scroll hint -->
+            <div class="scroll-hint-arrow hidden" id="scrollHintArrow" aria-hidden="true">
+                <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none"
+                     stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                    <polyline points="7 7 12 12 17 7"/>
+                    <polyline points="7 13 12 18 17 13"/>
+                </svg>
+            </div>
+        </div>
+    </div>
+
+    <!-- ===== Autocomplete dropdown (body-level per position:fixed) ===== -->
+    <div id="cognomeSuggestions" class="suggestions-dropdown hidden"></div>
+
+    <script>
+        // ===== CAMPI OBBLIGATORI =====
+        // Aggiunge "*" alle label dei campi obbligatori definiti in appsettings
+        (window._requiredFields || ["nome", "cognome", "email", "immagine"]).forEach(field => {
+            if (field === "immagine") return; // gestita visivamente dal titolo colonna
+            const input = document.getElementById(field);
+            if (!input) return;
+            const label = input.closest(".field")?.querySelector("label");
+            if (label) label.insertAdjacentHTML("beforeend", ' <span class="required">*</span>');
+        });
+
+        // ===== PRIVACY BADGE =====
+        document.getElementById("privacyVersionBadge").textContent = window._privacyVersion || "";
+
+        const _bookingPrivacyBody = document.getElementById("privacyBody");
+        const _bookingScrollHint  = document.getElementById("scrollHintArrow");
+
+        document.getElementById("btnViewPrivacy").addEventListener("click", () => {
+            document.getElementById("privacyText").textContent =
+                window._privacyText || "(Testo non disponibile)";
+            document.getElementById("privacyOverlay").classList.remove("hidden");
+            _bookingPrivacyBody.scrollTop = 0;
+
+            requestAnimationFrame(() => {
+                const needsScroll = _bookingPrivacyBody.scrollHeight > _bookingPrivacyBody.clientHeight + 20;
+                _bookingScrollHint.classList.toggle("hidden", !needsScroll);
+            });
+        });
+
+        _bookingPrivacyBody.addEventListener("scroll", () => {
+            if (_bookingPrivacyBody.scrollTop + _bookingPrivacyBody.clientHeight >= _bookingPrivacyBody.scrollHeight - 30)
+                _bookingScrollHint.classList.add("hidden");
+        });
+
+        document.getElementById("btnPrivacyClose").addEventListener("click", () => {
+            document.getElementById("privacyOverlay").classList.add("hidden");
+        });
+
+        // ===== BOTTONE INDIETRO =====
+        document.getElementById("btnBack").addEventListener("click", () => {
+            location.href = "index.html";
+        });
+
+        // ===== GESTIONE CAMERA =====
+        let stream = null;
+        let capturedImageData = null;
+
+        const overlay = document.getElementById("cameraOverlay");
+        const video = document.getElementById("cam");
+        const canvas = document.getElementById("canvas");
+        const btnShot = document.getElementById("btnShot");
+        const btnClose = document.getElementById("btnCloseCam");
+        const btnScan = document.getElementById("btnScan");
+        const btnDeleteScan = document.getElementById("btnDeleteScan");
+        const img = document.getElementById("previewImg");
+        const hint = document.getElementById("hint");
+
+        const scanTitle = document.getElementById("scanTitle");
+
+        const iconPlus = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><line x1="12" y1="5" x2="12" y2="19" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"/><line x1="5" y1="12" x2="19" y2="12" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"/></svg>';
+        const iconPen = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M3 17.25V21h3.75L17.81 9.94l-3.75-3.75L3 17.25zM20.71 7.04a1 1 0 000-1.41l-2.34-2.34a1 1 0 00-1.41 0l-1.83 1.83 3.75 3.75 1.83-1.83z"/></svg>';
+
+        function setHasImage(has) {
+            btnScan.innerHTML = has
+                ? iconPen + '<span>Ripeti scansione</span>'
+                : iconPlus + '<span>Effettua scansione</span>';
+            btnDeleteScan.classList.toggle("hidden", !has);
+            scanTitle.innerHTML = has
+                ? 'E\' possibile sostituire l\'immagine acquisita<br>premendo il tasto <b>"Ripeti scansione"</b>'
+                : 'Posiziona il documento sulla piattaforma di scansione<br>e premi il tasto <b>"Effettua scansione"</b>';
+        }
+
+        btnScan.addEventListener("click", async () => {
+            await openCameraOverlay();
+        });
+
+        btnDeleteScan.addEventListener("click", () => {
+            capturedImageData = null;
+            img.style.display = "none";
+            hint.style.display = "block";
+            setHasImage(false);
+        });
+
+        const camSpinner = document.getElementById("camSpinner");
+
+        function postToApp(action) {
+            if (window.chrome && window.chrome.webview)
+                window.chrome.webview.postMessage({ action: action });
+        }
+
+        async function openCameraOverlay() {
+            overlay.classList.remove("hidden");
+            camSpinner.style.display = "block";
+            video.classList.remove("ready");
+            postToApp("light_on");
+
+            if (!stream) {
+                try {
+                    const camLabel = window._cameraDeviceLabel || "";
+
+                    // Passo 1: getUserMedia generica per sbloccare l'elenco completo
+                    const tempStream = await navigator.mediaDevices.getUserMedia({ video: true, audio: false });
+                    tempStream.getTracks().forEach(t => t.stop());
+
+                    // Passo 2: cerca la camera per label (match parziale, case-insensitive)
+                    const devices = await navigator.mediaDevices.enumerateDevices();
+                    const videoDevices = devices.filter(d => d.kind === "videoinput");
+
+                    const constraints = {
+                        video: { width: { ideal: 1280 }, height: { ideal: 720 } },
+                        audio: false
+                    };
+
+                    if (camLabel) {
+                        const match = videoDevices.find(d =>
+                            d.label.toLowerCase().includes(camLabel.toLowerCase()));
+                        if (match) {
+                            constraints.video.deviceId = { exact: match.deviceId };
+                        }
+                    }
+
+                    // Passo 3: apri la camera selezionata (o default se label non trovata)
+                    stream = await navigator.mediaDevices.getUserMedia(constraints);
+                    video.srcObject = stream;
+                    video.addEventListener("playing", () => {
+                        camSpinner.style.display = "none";
+                        video.classList.add("ready");
+                    }, { once: true });
+                } catch (e) {
+                    alert("Errore accesso webcam: " + (e?.message || e));
+                    closeCameraOverlay();
+                }
+            } else {
+                camSpinner.style.display = "none";
+                video.classList.add("ready");
+            }
+        }
+
+        function closeCameraOverlay() {
+            overlay.classList.add("hidden");
+            postToApp("light_off");
+
+            if (stream) {
+                stream.getTracks().forEach(t => t.stop());
+                stream = null;
+                video.srcObject = null;
+            }
+        }
+
+        btnShot.addEventListener("click", () => {
+            if (!video.videoWidth || !video.videoHeight) return;
+
+            canvas.width = video.videoWidth;
+            canvas.height = video.videoHeight;
+
+            const ctx = canvas.getContext("2d");
+            ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+
+            const dataUrl = canvas.toDataURL("image/jpeg", 0.92);
+            capturedImageData = dataUrl;
+
+            img.src = dataUrl;
+            img.style.display = "block";
+            hint.style.display = "none";
+            setHasImage(true);
+
+            closeCameraOverlay();
+        });
+
+        btnClose.addEventListener("click", () => {
+            closeCameraOverlay();
+        });
+
+        // ===== DISABLE / ENABLE FORM =====
+        const btnSend = document.getElementById("btnSend");
+        const btnSendOriginalHTML = btnSend.innerHTML;
+        const btnSendLoadingHTML = 'IN ATTESA... <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="36" height="36" fill="#fff" style="vertical-align:middle;margin-left:14px;position:relative;top:-3px;"><path d="M6 2v6l2 2-2 2v6h12v-6l-2-2 2-2V2H6zm10 14.5V20H8v-3.5l4-4 4 4zm-4-5l-4-4V4h8v3.5l-4 4z"/></svg>';
+
+        //let disableTimer = null;
+
+        function disableForm() {
+            btnSend.innerHTML = btnSendLoadingHTML;
+            document.querySelectorAll("input, textarea, button:not(.kb-key)").forEach(el => el.disabled = true);
+        }
+
+        function enableForm() {
+            document.querySelectorAll("input, textarea, button:not(.kb-key)").forEach(el => el.disabled = false);
+            btnSend.innerHTML = btnSendOriginalHTML;
+        }
+
+        // ===== POPUP ERRORE =====
+        const errorOverlay = document.getElementById("errorOverlay");
+        const errorMessage = document.getElementById("errorMessage");
+
+        function showError(msg) {
+            enableForm();
+            errorMessage.textContent = msg;
+            errorOverlay.classList.remove("hidden");
+        }
+
+        // ===== POPUP SUCCESSO (chiamata dal C# dopo risposta API) =====
+        function showSuccess() {
+            pauseInactivityTimer(); // il countdown di successo gestisce già il redirect
+            const seconds = window._successRedirectSeconds || 5;
+            const countdownEl = document.getElementById("successCountdown");
+            countdownEl.textContent = seconds;
+            document.getElementById("successOverlay").classList.remove("hidden");
+
+            let remaining = seconds;
+            const timer = setInterval(() => {
+                remaining--;
+                countdownEl.textContent = remaining;
+                if (remaining <= 0) {
+                    clearInterval(timer);
+                    location.href = "index.html";
+                }
+            }, 1000);
+        }
+        window.showSuccess = showSuccess;
+
+        document.getElementById("btnErrorClose").addEventListener("click", () => {
+            errorOverlay.classList.add("hidden");
+        });
+
+        // ===== AUTOCOMPLETE COGNOME =====
+        const cognomeInput = document.getElementById("cognome");
+        const suggestionsDiv = document.getElementById("cognomeSuggestions");
+        let autocompleteTimer = null;
+
+        cognomeInput.addEventListener("input", () => {
+            if (!window._autocompleteEnabled) return;
+
+            const query = cognomeInput.value.trim();
+            clearTimeout(autocompleteTimer);
+
+            if (query.length < 3) {
+                hideSuggestions();
+                return;
+            }
+
+            autocompleteTimer = setTimeout(() => {
+                if (window.chrome && window.chrome.webview)
+                    window.chrome.webview.postMessage({ action: "autocomplete_cognome", query });
+            }, 300);
+        });
+
+        cognomeInput.addEventListener("blur", () => {
+            hideSuggestions();
+        });
+
+        function hideSuggestions() {
+            suggestionsDiv.classList.add("hidden");
+            suggestionsDiv.innerHTML = "";
+        }
+
+        function populateFromSuggestion(item) {
+            document.getElementById("cognome").value = item.lastName  || "";
+            document.getElementById("nome").value    = item.firstName || "";
+            document.getElementById("email").value   = item.email     || "";
+            document.getElementById("azienda").value = item.company   || "";
+        }
+
+        function showAutocompleteSuggestions(items) {
+            if (!Array.isArray(items) || items.length === 0) {
+                hideSuggestions();
+                return;
+            }
+
+            // Calcola posizione: copre entrambi i campi Nome e Cognome
+            const nomeRect    = document.getElementById("nome").getBoundingClientRect();
+            const cognomeRect = document.getElementById("cognome").getBoundingClientRect();
+            const left  = Math.min(nomeRect.left, cognomeRect.left);
+            const right = Math.max(nomeRect.right, cognomeRect.right);
+            const top   = Math.max(nomeRect.bottom, cognomeRect.bottom) + 15;
+
+            suggestionsDiv.style.left  = left + "px";
+            suggestionsDiv.style.top   = top + "px";
+            suggestionsDiv.style.width = (right - left) + "px";
+
+            suggestionsDiv.innerHTML = "";
+
+            // Titolo
+            const titleEl = document.createElement("div");
+            titleEl.className = "suggestions-title";
+            titleEl.textContent = "Recupera i dati da una precedente visita";
+            suggestionsDiv.appendChild(titleEl);
+
+            items.forEach(item => {
+                const div = document.createElement("div");
+                div.className = "suggestion-item";
+                div.innerHTML = `
+                    <div class="sug-name">${item.lastName || ""} ${item.firstName || ""}</div>
+                    <div class="sug-detail">${item.company || ""}</div>`;
+
+                // mousedown + preventDefault: impedisce il blur sul campo cognome
+                // così la selezione avviene prima che la tendina sparisca
+                div.addEventListener("mousedown", (e) => {
+                    e.preventDefault();
+                    populateFromSuggestion(item);
+                    hideSuggestions();
+                });
+
+                suggestionsDiv.appendChild(div);
+            });
+
+            suggestionsDiv.classList.remove("hidden");
+        }
+        window.showAutocompleteSuggestions = showAutocompleteSuggestions;
+
+        // ===== INVIO RICHIESTA =====
+        document.getElementById("btnSend").addEventListener("click", () => {
+            const formData = {
+                nome: document.getElementById("nome").value.trim(),
+                cognome: document.getElementById("cognome").value.trim(),
+                email: document.getElementById("email").value.trim(),
+                azienda: document.getElementById("azienda").value.trim(),
+                rif: document.getElementById("rif").value.trim(),
+                note: document.getElementById("note").value.trim(),
+                immagine: capturedImageData,
+                privacyVersion: window._privacyVersion || ""
+            };
+
+            const required = window._requiredFields || ["nome", "cognome", "immagine"];
+            const missing = required.filter(field =>
+                field === "immagine" ? !capturedImageData : !formData[field]
+            );
+            if (missing.length > 0) {
+                showError("Compila tutti i campi obbligatori (*) e allega la scansione del documento.");
+                return;
+            }
+
+            if (window.chrome && window.chrome.webview) {
+                disableForm();
+                window.chrome.webview.postMessage({
+                    action: "registrazione_visitatore",
+                    data: formData
+                });
+                // feedback gestito dal C# dopo la risposta API
+            } else {
+                console.log("Dati da inviare:", formData);
+                alert("Richiesta inviata (modalità demo)\n\nDati: " + JSON.stringify(formData, null, 2));
+            }
+        });
+
+        // ===== OROLOGIO =====
+        function tick() {
+            const d = new Date();
+
+            const hh = String(d.getHours()).padStart(2, "0");
+            const mm = String(d.getMinutes()).padStart(2, "0");
+            const ss = String(d.getSeconds()).padStart(2, "0");
+            document.getElementById("time").textContent = `${hh}:${mm}:${ss}`;
+
+            const options = {
+                weekday: "long",
+                day: "2-digit",
+                month: "long",
+                year: "numeric"
+            };
+
+            let dateStr = d.toLocaleDateString("it-IT", options);
+            dateStr = dateStr.charAt(0).toUpperCase() + dateStr.slice(1);
+
+            document.getElementById("date").textContent = dateStr;
+        }
+
+        tick();
+        setInterval(tick, 1000);
+
+        // ===== TIMER INATTIVITÀ =====
+        let _inactivityTimerId = null;
+        let _inactivityPaused = false;
+
+        function resetInactivityTimer() {
+            if (_inactivityPaused) return;
+            clearTimeout(_inactivityTimerId);
+            const secs = window._bookingInactivitySeconds || 60;
+            _inactivityTimerId = setTimeout(() => {
+                location.href = "index.html";
+            }, secs * 1000);
+        }
+
+        function pauseInactivityTimer() {
+            _inactivityPaused = true;
+            clearTimeout(_inactivityTimerId);
+        }
+
+        function resumeInactivityTimer() {
+            _inactivityPaused = false;
+            resetInactivityTimer();
+        }
+
+        ['keydown', 'click', 'touchstart'].forEach(ev => {
+            document.addEventListener(ev, resetInactivityTimer);
+        });
+        resetInactivityTimer();
+
+        // ===== TASTIERA VIRTUALE =====
+        (function () {
+            'use strict';
+
+            // Layout lettere (QWERTY italiano)
+            const L = [
+                ['q','w','e','r','t','y','u','i','o','p','BACK'],
+                ['a','s','d','f','g','h','j','k','l','ENTER'],
+                ['SHIFT','z','x','c','v','b','n','m','-',"'",'SHIFT'],
+                ['NUM','SPACE','@','.','_','CLOSE']
+            ];
+            // Layout numeri / simboli
+            const N = [
+                ['1','2','3','4','5','6','7','8','9','0','BACK'],
+                ['@','#','€','&','*','(',')','+','=','/','ENTER'],
+                ['.',',',';',':','!','?','_','-','%',"'"],
+                ['LETTERS','SPACE','CLOSE']
+            ];
+
+            let activeEl  = null;
+            let hideTimer = null;
+            let shiftOn   = false;
+            let numMode   = false;
+
+            const kb = document.createElement('div');
+            kb.className = 'kb hidden';
+            document.body.appendChild(kb);
+
+            function build() {
+                const rows = numMode ? N : L;
+                kb.innerHTML = '';
+                rows.forEach(row => {
+                    const rowEl = document.createElement('div');
+                    rowEl.className = 'kb-row';
+                    row.forEach(k => {
+                        const btn = document.createElement('button');
+                        btn.type = 'button';
+                        btn.dataset.kb = '1';
+                        let label = k, extra = '';
+                        switch (k) {
+                            case 'BACK':    label = '⌫';                  extra = 'kb-back';  break;
+                            case 'SHIFT':   label = '⇧';                  extra = 'kb-shift' + (shiftOn ? ' kb-shift-on' : ''); break;
+                            case 'ENTER':   label = '↵';                  extra = 'kb-enter'; break;
+                            case 'NUM':     label = '?123';                extra = 'kb-num';   break;
+                            case 'LETTERS': label = 'ABC';                 extra = 'kb-num';   break;
+                            case 'SPACE':   label = 'Spazio';              extra = 'kb-space'; break;
+                            case 'CLOSE':   label = 'Chiudi tastiera  ✕';  extra = 'kb-close'; break;
+                            default:        label = shiftOn ? k.toUpperCase() : k;
+                        }
+                        btn.className = 'kb-key' + (extra ? ' ' + extra : '');
+                        btn.textContent = label;
+                        btn.addEventListener('mousedown', e => { e.preventDefault(); onKey(k); });
+                        rowEl.appendChild(btn);
+                    });
+                    kb.appendChild(rowEl);
+                });
+            }
+
+            function onKey(k) {
+                switch (k) {
+                    case 'BACK': {
+                        if (!activeEl || activeEl.disabled) return;
+                        const s = activeEl.selectionStart ?? activeEl.value.length;
+                        const e = activeEl.selectionEnd   ?? activeEl.value.length;
+                        if (s !== e) {
+                            insert('');
+                        } else if (s > 0) {
+                            activeEl.value = activeEl.value.slice(0, s - 1) + activeEl.value.slice(s);
+                            activeEl.dispatchEvent(new Event('input', { bubbles: true }));
+                        }
+                        break;
+                    }
+                    case 'SHIFT':   shiftOn = !shiftOn;            build(); break;
+                    case 'NUM':     numMode = true; shiftOn = false; build(); break;
+                    case 'LETTERS': numMode = false;                build(); break;
+                    case 'SPACE':   insert(' '); break;
+                    case 'ENTER':   focusNext();  break;
+                    case 'CLOSE':   hide();       break;
+                    default:
+                        insert(shiftOn ? k.toUpperCase() : k);
+                        if (shiftOn) { shiftOn = false; build(); }
+                }
+            }
+
+            function insert(char) {
+                if (!activeEl || activeEl.disabled) return;
+                const s = activeEl.selectionStart ?? activeEl.value.length;
+                const e = activeEl.selectionEnd   ?? activeEl.value.length;
+                activeEl.value = activeEl.value.slice(0, s) + char + activeEl.value.slice(e);
+                activeEl.selectionStart = activeEl.selectionEnd = s + char.length;
+                activeEl.dispatchEvent(new Event('input', { bubbles: true }));
+            }
+
+            function focusNext() {
+                const all = Array.from(document.querySelectorAll(SEL));
+                const idx = all.indexOf(activeEl);
+                if (idx >= 0 && idx < all.length - 1) {
+                    all[idx + 1].focus(); // focusin aggiorna activeEl automaticamente
+                } else {
+                    // ultimo campo: chiudi tastiera
+                    hide();
+                    if (activeEl) activeEl.blur();
+                }
+            }
+
+            function show(el) {
+                if (hideTimer) { clearTimeout(hideTimer); hideTimer = null; }
+                activeEl = el;
+                build();
+                kb.classList.remove('hidden');
+            }
+
+            function hide() {
+                kb.classList.add('hidden');
+                activeEl  = null;
+                hideTimer = null;
+            }
+
+            const SEL = 'input:not([type=date]):not([type=file]):not([type=checkbox]):not([type=radio]), textarea';
+
+            // Mostra alla messa a fuoco
+            document.addEventListener('focusin', e => {
+                if (e.target.matches(SEL)) show(e.target);
+            });
+
+            // Riapertura se il campo era già focused (click sullo stesso input)
+            document.addEventListener('click', e => {
+                if (e.target.matches(SEL)) show(e.target);
+            });
+
+            // Nascondi con debounce: se l'utente passa a un altro input
+            // il focusin del nuovo campo cancella il timer → nessun flickering
+            document.addEventListener('focusout', e => {
+                if (e.target.matches('input, textarea')) {
+                    hideTimer = setTimeout(() => {
+                        if (!document.activeElement?.matches(SEL)) hide();
+                    }, 200);
+                }
+            });
+        })();
+    </script>
+
+</body>
+</html>

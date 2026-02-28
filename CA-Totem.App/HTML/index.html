@@ -1,0 +1,246 @@
+<!doctype html>
+<html lang="it">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
+    <title>Totem - Home</title>
+    <link rel="stylesheet" href="common.css">
+
+    <style>
+        /* ===== STILI SPECIFICI HOME ===== */
+        html, body {
+            overflow: hidden; /* niente scrollbar */
+        }
+
+        main {
+            flex: 1;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 20px;
+        }
+
+        .hero {
+            width: 100%;
+            height: 100%;
+            max-width: 1200px;
+            background: var(--card);
+            border-radius: var(--radius);
+            box-shadow: 0 8px 18px rgba(0,0,0,.08);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            overflow: hidden;
+            position: relative;
+        }
+
+            .hero img {
+                max-width: 100%;
+                max-height: 100%;
+                object-fit: contain;
+                opacity: 1;
+                transition: opacity .35s ease;
+            }
+
+            .hero .hint {
+                position: absolute;
+                color: var(--muted);
+                font-weight: 800;
+                font-size: 20px;
+            }
+
+    </style>
+</head>
+
+<body>
+
+    <header>
+        <div class="header-grid">
+            <div class="header-left">
+                Benvenuto<br>
+                <span>Seleziona un'operazione</span>
+            </div>
+
+            <div class="header-center">
+                <img src="logo.png" alt="Logo">
+            </div>
+
+            <div class="header-right">
+                <div class="time" id="time">--:--</div>
+                <div id="date">----</div>
+            </div>
+        </div>
+    </header>
+
+    <main>
+        <div class="hero">
+            <div class="hint" id="hint">Caricamento...</div>
+            <img id="heroImg" alt="Slideshow" style="display:none;">
+        </div>
+    </main>
+
+    <footer>
+        <button class="btn-primary" id="btnNew">Richiesta Visita</button>
+    </footer>
+
+    <script>
+        /* ===== Clock ===== */
+        function tick() {
+            const d = new Date();
+            const hh = String(d.getHours()).padStart(2, "0");
+            const mm = String(d.getMinutes()).padStart(2, "0");
+            const ss = String(d.getSeconds()).padStart(2, "0");
+            document.getElementById("time").textContent = `${hh}:${mm}:${ss}`;
+
+            const options = { weekday: "long", day: "2-digit", month: "long", year: "numeric" };
+            let dateStr = d.toLocaleDateString("it-IT", options);
+            dateStr = dateStr.charAt(0).toUpperCase() + dateStr.slice(1);
+            document.getElementById("date").textContent = dateStr;
+        }
+        tick(); setInterval(tick, 1000);
+
+        /* ===== Navigazione verso seconda pagina ===== */
+        document.getElementById("btnNew").addEventListener("click", () => {
+            openPrivacyPopup();
+        });
+
+        /* ===== Slideshow: WPF chiamerà window.setSlideshow(imgs, seconds) ===== */
+        let timer = null;
+        let images = [];
+        let idx = 0;
+
+        function setSlideshow(imgs, seconds) {
+            const img = document.getElementById("heroImg");
+            const hint = document.getElementById("hint");
+
+            if (!Array.isArray(imgs) || imgs.length === 0) {
+                hint.textContent = "Nessuna immagine disponibile";
+                hint.style.display = "block";
+                img.style.display = "none";
+                return;
+            }
+
+            images = imgs;
+            idx = 0;
+            hint.style.display = "none";
+            img.style.display = "block";
+
+            function show(i) {
+                img.style.opacity = 0;
+                setTimeout(() => {
+                    img.src = images[i];
+                    img.style.opacity = 1;
+                }, 150);
+            }
+
+            show(0);
+
+            if (timer) { clearInterval(timer); timer = null; }
+
+            if (images.length === 1) return; // una sola → non scorre
+
+            const ms = Math.max(1, Number(seconds || 5)) * 1000;
+            timer = setInterval(() => {
+                idx = (idx + 1) % images.length;
+                show(idx);
+            }, ms);
+        }
+
+        // Esposta per WPF
+        window.setSlideshow = setSlideshow;
+    </script>
+
+    <!-- ===== Overlay Privacy ===== -->
+    <div id="privacyOverlay" class="privacy-overlay hidden">
+        <div class="privacy-dialog">
+            <div class="privacy-hdr">
+                <h2 id="privacyTitle">Prima di procedere è necessario leggere e accettare l'informativa sul trattamento dei dati personali (Privacy Policy)</h2>
+            </div>
+
+            <div class="privacy-body" id="privacyBody">
+                <pre class="privacy-text" id="privacyText"></pre>
+                <div class="privacy-accept-wrap">
+                    <button class="btn-primary hidden" id="btnPrivacyAccept">Accetta e prosegui</button>
+                </div>
+            </div>
+
+            <div class="privacy-ftr">
+                <button class="btn-privacy-cancel" id="btnPrivacyCancel">Annulla</button>
+            </div>
+
+            <!-- Freccia scroll hint: position:absolute rispetto a .privacy-dialog -->
+            <div class="scroll-hint-arrow hidden" id="scrollHintArrow" aria-hidden="true">
+                <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none"
+                     stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                    <polyline points="7 7 12 12 17 7"/>
+                    <polyline points="7 13 12 18 17 13"/>
+                </svg>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        /* ===== Privacy Popup ===== */
+        const _privacyBody   = document.getElementById("privacyBody");
+        const _privacyAccept = document.getElementById("btnPrivacyAccept");
+        const _scrollHint    = document.getElementById("scrollHintArrow");
+
+        function setScrollHint(visible) {
+            _scrollHint.classList.toggle("hidden", !visible);
+        }
+
+        function openPrivacyPopup() {
+            const hasError = !!window._privacyLoadError || !window._privacyText;
+
+            if (hasError) {
+                document.getElementById("privacyTitle").textContent =
+                    "Errore di configurazione";
+                document.getElementById("privacyText").textContent =
+                    window._privacyLoadError ||
+                    "Nessuna informativa sulla privacy trovata nella cartella HTML/Privacy.\n" +
+                    "Contattare il supporto tecnico.";
+                _privacyAccept.classList.add("hidden");
+                setScrollHint(false);
+            } else {
+                document.getElementById("privacyTitle").textContent =
+                    "Prima di procedere è necessario leggere e accettare l'informativa sul trattamento dei dati personali (Privacy Policy)";
+                document.getElementById("privacyText").textContent = window._privacyText;
+                _privacyAccept.classList.add("hidden");
+            }
+
+            document.getElementById("privacyOverlay").classList.remove("hidden");
+            _privacyBody.scrollTop = 0;
+
+            if (!hasError) {
+                requestAnimationFrame(() => {
+                    const noScrollNeeded = _privacyBody.scrollHeight <= _privacyBody.clientHeight + 20;
+                    if (noScrollNeeded) {
+                        _privacyAccept.classList.remove("hidden");
+                        setScrollHint(false);
+                    } else {
+                        setScrollHint(true);
+                    }
+                });
+            }
+        }
+
+        _privacyBody.addEventListener("scroll", () => {
+            if (_privacyBody.scrollTop + _privacyBody.clientHeight >= _privacyBody.scrollHeight - 30) {
+                _privacyAccept.classList.remove("hidden");
+                setScrollHint(false);
+            }
+        });
+
+        document.getElementById("btnPrivacyAccept").addEventListener("click", () => {
+            document.getElementById("privacyOverlay").classList.add("hidden");
+            location.href = "booking.html";
+        });
+
+        document.getElementById("btnPrivacyCancel").addEventListener("click", () => {
+            document.getElementById("privacyOverlay").classList.add("hidden");
+        });
+
+    </script>
+
+</body>
+</html>

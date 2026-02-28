@@ -1,0 +1,12 @@
+<Window x:Class="CA_Totem.App.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:wv2="clr-namespace:Microsoft.Web.WebView2.Wpf;assembly=Microsoft.Web.WebView2.Wpf"
+        Title="CA Totem"
+        Width="1920" Height="1080"
+        Loaded="Window_Loaded">
+
+    <Grid>
+        <wv2:WebView2 x:Name="Browser" />
+    </Grid>
+</Window>
