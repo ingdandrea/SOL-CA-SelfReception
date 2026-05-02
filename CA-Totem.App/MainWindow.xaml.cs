@@ -7,8 +7,11 @@ using System.Text.Json;
 using System.Text.RegularExpressions;
 using System.Windows;
 using System.Windows.Input;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
 using Serilog;
+using System.Threading;
+using CA_Totem.App.Reader;
 using Microsoft.Web.WebView2.Core;
 
 namespace CA_Totem.App;
@@ -16,6 +19,7 @@ namespace CA_Totem.App;
 public partial class MainWindow : Window
 {
     private readonly ILogger<MainWindow> _logger;
+    private readonly IConfiguration _configuration;
     private AppSettings? _settings;
     private string _slideshowScript = string.Empty;
     private string _htmlRoot = string.Empty;
@@ -23,10 +27,13 @@ public partial class MainWindow : Window
     private int _lightChannel = 1;
     private HttpClient? _httpClient;
     private string? _apiUrl;
+    private SL01_SerialConnector? _readerConnector;
+    private CancellationTokenSource? _badgeScanCts;
 
-    public MainWindow(ILogger<MainWindow> logger)
+    public MainWindow(ILogger<MainWindow> logger, IConfiguration configuration)
     {
         _logger = logger;
+        _configuration = configuration;
         InitializeComponent();
         Closed += (_, _) => Cleanup();
 
@@ -68,11 +75,14 @@ public partial class MainWindow : Window
     {
         try
         {
-            // Leggi la configurazione una sola volta
-            _settings = LoadSettings();
+            // Leggi la configurazione (con merge appsettings.Development.json in Debug)
+            _settings = _configuration.Get<AppSettings>();
 
             // Relay: init all'avvio
             InitRelay();
+
+            // Reader: init seriale SL01
+            InitReader();
 
             // API: init HttpClient con Basic Auth
             InitApi();
@@ -127,8 +137,36 @@ public partial class MainWindow : Window
                             await HandleAutocompleteAsync(msg.Query);
                             break;
 
+                        case "autocomplete_referente" when !string.IsNullOrWhiteSpace(msg.Query):
+                            await HandleAutocompleteReferenteAsync(msg.Query);
+                            break;
+
+                        case "badge_start_scan":
+                            StartBadgeScan();
+                            break;
+
+                        case "badge_stop_scan":
+                            StopBadgeScan();
+                            break;
+
                         case "registrazione_visitatore":
                             await HandleRegistrazioneAsync(msg.Data);
+                            break;
+
+                        case "assoc_start_scan_visitor":
+                            StartAssocVisitorScan();
+                            break;
+
+                        case "assoc_start_scan_referent" when msg.VisitRequestId.HasValue:
+                            StartAssocReferentScan(msg.VisitRequestId.Value);
+                            break;
+
+                        case "assoc_stop_scan":
+                            StopBadgeScan();
+                            break;
+
+                        case "assoc_end_visit" when msg.VisitRequestId.HasValue:
+                            await HandleAssocEndVisitAsync(msg.VisitRequestId.Value);
                             break;
                     }
                 }
@@ -148,7 +186,8 @@ public partial class MainWindow : Window
             var camLabelJs = JsonSerializer.Serialize(camLabel);
             var successSecs = _settings?.SuccessRedirectSeconds ?? 5;
             var inactivitySecs = _settings?.BookingInactivitySeconds ?? 60;
-            var autocompleteEnabled = (_settings?.Api?.AutocompleteEnabled ?? false) ? "true" : "false";
+            var autocompleteLastName = (_settings?.Api?.AutocompleteEnabled_LastName ?? false) ? "true" : "false";
+            var autocompleteReferent = (_settings?.Api?.AutocompleteEnabled_Referent ?? true) ? "true" : "false";
 
             var (privacyText, privacyVersion, privacyError) = LoadPrivacyTerms();
             var privacyTextJs    = JsonSerializer.Serialize(privacyText);
@@ -165,7 +204,8 @@ public partial class MainWindow : Window
                 $"window._cameraDeviceLabel = {camLabelJs}; " +
                 $"window._successRedirectSeconds = {successSecs}; " +
                 $"window._bookingInactivitySeconds = {inactivitySecs}; " +
-                $"window._autocompleteEnabled = {autocompleteEnabled}; " +
+                $"window._autocompleteEnabled_LastName = {autocompleteLastName}; " +
+                $"window._autocompleteEnabled_Referent = {autocompleteReferent}; " +
                 $"window._privacyText = {privacyTextJs}; " +
                 $"window._privacyVersion = {privacyVersionJs}; " +
                 $"window._privacyLoadError = {privacyErrorJs}; " +
@@ -232,6 +272,309 @@ public partial class MainWindow : Window
         }
     }
 
+    private void InitReader()
+    {
+        var reader = _settings?.Reader;
+        if (reader == null || string.IsNullOrWhiteSpace(reader.PortName))
+        {
+            _logger.LogWarning("Reader: configurazione mancante, lettore badge disabilitato");
+            return;
+        }
+
+        try
+        {
+            _readerConnector = new SL01_SerialConnector(reader.PortName, reader.BaudRate, (byte)reader.DeviceAddress, _logger);
+            var result = _readerConnector.Connect();
+            if (result.Success)
+                _logger.LogInformation("Reader: connesso su {Port} @ {Baud}", reader.PortName, reader.BaudRate);
+            else
+            {
+                _logger.LogWarning("Reader: connessione fallita su {Port}: {Error}", reader.PortName, result.ErrorMessage);
+                _readerConnector = null;
+            }
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Reader: errore init su {Port}", reader.PortName);
+            _readerConnector = null;
+        }
+    }
+
+    /// <summary>
+    /// Avvia un loop di polling sul lettore SL01. Per ogni tessera letta chiama
+    /// <paramref name="processCardAsync"/>: se ritorna true il loop si ferma,
+    /// altrimenti continua a leggere. Il chiamante e' responsabile del beep
+    /// (ConfirmRead) e dell'invio dei risultati al WebView2.
+    /// </summary>
+    private void StartCardScanLoop(
+        Func<string, CancellationToken, Task<bool>> processCardAsync,
+        string readerUnavailableJsCall)
+    {
+        if (_readerConnector == null || !_readerConnector.IsConnected)
+        {
+            Dispatcher.InvokeAsync(async () =>
+                await Browser.CoreWebView2.ExecuteScriptAsync(readerUnavailableJsCall));
+            return;
+        }
+
+        StopBadgeScan();
+        _badgeScanCts = new CancellationTokenSource();
+        var ct = _badgeScanCts.Token;
+        var pollInterval = _settings?.Reader?.PollIntervalMs ?? 500;
+
+        _ = Task.Run(async () =>
+        {
+            while (!ct.IsCancellationRequested)
+            {
+                try
+                {
+                    var result = _readerConnector.ReadCard();
+
+                    _logger.LogInformation("Reader poll: Success={Success}, Error={Error}, PayloadLen={Len}, Payload={Hex}",
+                        result.Success,
+                        result.ErrorMessage,
+                        result.ResponsePayload?.Length ?? 0,
+                        result.ResponsePayload != null ? BitConverter.ToString(result.ResponsePayload) : "(null)");
+
+                    if (result.Success && result.ResponsePayload?.Length >= 3)
+                    {
+                        var idLen = result.ResponsePayload.Length - 3;
+                        if (idLen <= 0)
+                        {
+                            _logger.LogInformation("Reader: payload troppo corto per contenere un ID (idLen={IdLen})", idLen);
+                            continue;
+                        }
+
+                        long uid = 0;
+                        for (int i = 3; i < 3 + idLen; i++)
+                            uid = (uid << 8) | result.ResponsePayload[i];
+                        var cardId = uid.ToString("D10");
+
+                        _logger.LogInformation("Reader: tessera letta, codice={CardId}, cardType={CardType}", cardId, result.ResponsePayload[2]);
+
+                        var stop = await processCardAsync(cardId, ct);
+                        if (stop)
+                        {
+                            StopBadgeScan();
+                            return;
+                        }
+                    }
+                }
+                catch (OperationCanceledException) { break; }
+                catch (Exception ex)
+                {
+                    _logger.LogWarning(ex, "Reader: errore durante polling");
+                }
+
+                try { await Task.Delay(pollInterval, ct); }
+                catch (OperationCanceledException) { break; }
+            }
+        }, ct);
+    }
+
+    private void StartBadgeScan()
+    {
+        StartCardScanLoop(async (cardId, ct) =>
+        {
+            if (_httpClient == null || string.IsNullOrWhiteSpace(_settings?.Api?.BaseUrl))
+                return false;
+
+            var plantId = _settings.Api.IdImpianto;
+            var url = $"{_settings.Api.BaseUrl.TrimEnd('/')}/api/v1/visit-requests/visitor-badges/validate" +
+                      $"?plantId={plantId}&code={Uri.EscapeDataString(cardId)}";
+
+            _logger.LogInformation("Badge scan: validate API call: {Url}", url);
+
+            try
+            {
+                var response = await _httpClient.GetAsync(url, ct);
+                if (response.IsSuccessStatusCode)
+                {
+                    var body = await response.Content.ReadAsStringAsync(ct);
+                    var badge = JsonSerializer.Deserialize<BadgeValidationResponse>(body,
+                        new JsonSerializerOptions { PropertyNameCaseInsensitive = true });
+
+                    _readerConnector?.ConfirmRead(0x00);
+
+                    var safeJson = JsonSerializer.Serialize(badge,
+                        new JsonSerializerOptions { PropertyNamingPolicy = JsonNamingPolicy.CamelCase });
+
+                    await Dispatcher.InvokeAsync(async () =>
+                        await Browser.CoreWebView2.ExecuteScriptAsync($"showBadgeResult({safeJson});"));
+                    return true;
+                }
+                else
+                {
+                    _readerConnector?.ConfirmRead(0x01);
+                    var responseBody = await response.Content.ReadAsStringAsync(ct);
+                    _logger.LogWarning("Badge scan: validate API {StatusCode}: {Body}", (int)response.StatusCode, responseBody);
+
+                    await Dispatcher.InvokeAsync(async () =>
+                        await Browser.CoreWebView2.ExecuteScriptAsync(
+                            "showBadgeError('Tessera non riconosciuta. Verificare che sia una tessera visitatore valida.');"));
+                    return false;
+                }
+            }
+            catch (HttpRequestException ex)
+            {
+                _logger.LogWarning(ex, "Badge scan: servizio non raggiungibile");
+                await Dispatcher.InvokeAsync(async () =>
+                    await Browser.CoreWebView2.ExecuteScriptAsync(
+                        "showBadgeError('Servizio temporaneamente non disponibile. Riprovare tra qualche istante.');"));
+                return false;
+            }
+        }, "showBadgeError('Lettore badge non disponibile. Contattare il supporto tecnico.');");
+    }
+
+    private void StartAssocVisitorScan()
+    {
+        StartCardScanLoop(async (cardId, ct) =>
+        {
+            if (_httpClient == null || string.IsNullOrWhiteSpace(_settings?.Api?.BaseUrl))
+                return false;
+
+            var plantId = _settings.Api.IdImpianto;
+            var url = $"{_settings.Api.BaseUrl.TrimEnd('/')}/api/v1/visit-requests/by-badge" +
+                      $"?plantId={plantId}&code={Uri.EscapeDataString(cardId)}";
+
+            _logger.LogInformation("Assoc visitor scan: GET {Url}", url);
+
+            try
+            {
+                var response = await _httpClient.GetAsync(url, ct);
+                if (response.IsSuccessStatusCode)
+                {
+                    var body = await response.Content.ReadAsStringAsync(ct);
+                    _readerConnector?.ConfirmRead(0x00);
+
+                    // Body e' gia un VisitRequestByBadgeResponse JSON (camelCase lato server)
+                    await Dispatcher.InvokeAsync(async () =>
+                        await Browser.CoreWebView2.ExecuteScriptAsync($"showAssocVisitor({body});"));
+                    return true;
+                }
+                else
+                {
+                    _readerConnector?.ConfirmRead(0x01);
+                    _logger.LogWarning("Assoc visitor: by-badge HTTP {Status}", (int)response.StatusCode);
+                    await Dispatcher.InvokeAsync(async () =>
+                        await Browser.CoreWebView2.ExecuteScriptAsync(
+                            "showAssocVisitorError('Nessuna richiesta visita aperta per questa tessera.');"));
+                    return false;
+                }
+            }
+            catch (HttpRequestException ex)
+            {
+                _logger.LogWarning(ex, "Assoc visitor: servizio non raggiungibile");
+                await Dispatcher.InvokeAsync(async () =>
+                    await Browser.CoreWebView2.ExecuteScriptAsync(
+                        "showAssocVisitorError('Servizio temporaneamente non disponibile.');"));
+                return false;
+            }
+        }, "showAssocVisitorError('Lettore badge non disponibile. Contattare il supporto tecnico.');");
+    }
+
+    private void StartAssocReferentScan(int visitRequestId)
+    {
+        StartCardScanLoop(async (cardId, ct) =>
+        {
+            if (_httpClient == null || string.IsNullOrWhiteSpace(_settings?.Api?.BaseUrl))
+                return false;
+
+            var plantId = _settings.Api.IdImpianto;
+            var url = $"{_settings.Api.BaseUrl.TrimEnd('/')}/api/v1/visit-requests/{visitRequestId}/assign-referent";
+            var payload = JsonSerializer.Serialize(new { plantId, referentBadgeCode = cardId });
+            var content = new StringContent(payload, Encoding.UTF8, "application/json");
+
+            _logger.LogInformation("Assoc referent scan: POST {Url}", url);
+
+            try
+            {
+                var response = await _httpClient.PostAsync(url, content, ct);
+                if (response.IsSuccessStatusCode)
+                {
+                    var body = await response.Content.ReadAsStringAsync(ct);
+                    _readerConnector?.ConfirmRead(0x00);
+
+                    // Estrai il campo "data" dall'ApiResponse
+                    string dataJson = "{}";
+                    try
+                    {
+                        using var doc = JsonDocument.Parse(body);
+                        if (doc.RootElement.TryGetProperty("data", out var dataElem))
+                            dataJson = dataElem.GetRawText();
+                    }
+                    catch (Exception parseEx)
+                    {
+                        _logger.LogWarning(parseEx, "Assoc referent: impossibile parsare risposta JSON");
+                    }
+
+                    await Dispatcher.InvokeAsync(async () =>
+                        await Browser.CoreWebView2.ExecuteScriptAsync($"showAssocReferentOk({dataJson});"));
+                    return true;
+                }
+                else
+                {
+                    _readerConnector?.ConfirmRead(0x01);
+                    _logger.LogWarning("Assoc referent: assign-referent HTTP {Status}", (int)response.StatusCode);
+                    await Dispatcher.InvokeAsync(async () =>
+                        await Browser.CoreWebView2.ExecuteScriptAsync(
+                            "showAssocReferentError('Badge non valido o non autorizzato come referente.');"));
+                    return false;
+                }
+            }
+            catch (HttpRequestException ex)
+            {
+                _logger.LogWarning(ex, "Assoc referent: servizio non raggiungibile");
+                await Dispatcher.InvokeAsync(async () =>
+                    await Browser.CoreWebView2.ExecuteScriptAsync(
+                        "showAssocReferentError('Servizio temporaneamente non disponibile.');"));
+                return false;
+            }
+        }, "showAssocReferentError('Lettore badge non disponibile. Contattare il supporto tecnico.');");
+    }
+
+    private async Task HandleAssocEndVisitAsync(int visitRequestId)
+    {
+        if (_httpClient == null || string.IsNullOrWhiteSpace(_settings?.Api?.BaseUrl))
+        {
+            await Browser.CoreWebView2.ExecuteScriptAsync(
+                "showAssocEndError('Servizio non configurato.');");
+            return;
+        }
+
+        var url = $"{_settings.Api.BaseUrl.TrimEnd('/')}/api/v1/visit-requests/{visitRequestId}/end";
+        try
+        {
+            var response = await _httpClient.PostAsync(url, new StringContent("", Encoding.UTF8, "application/json"));
+            if (response.IsSuccessStatusCode)
+            {
+                await Browser.CoreWebView2.ExecuteScriptAsync("showAssocEndOk();");
+            }
+            else
+            {
+                _logger.LogWarning("Assoc end visit: HTTP {Status}", (int)response.StatusCode);
+                await Browser.CoreWebView2.ExecuteScriptAsync(
+                    "showAssocEndError('Impossibile terminare la visita.');");
+            }
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Errore fine visita VisitRequestId={Id}", visitRequestId);
+            await Browser.CoreWebView2.ExecuteScriptAsync(
+                "showAssocEndError('Errore di rete. Riprovare.');");
+        }
+    }
+
+    private void StopBadgeScan()
+    {
+        if (_badgeScanCts != null)
+        {
+            _badgeScanCts.Cancel();
+            _badgeScanCts.Dispose();
+            _badgeScanCts = null;
+        }
+    }
+
     private async Task HandleAutocompleteAsync(string query)
     {
         if (_httpClient == null || string.IsNullOrWhiteSpace(_settings?.Api?.BaseUrl))
@@ -261,6 +604,45 @@ public partial class MainWindow : Window
         }
     }
 
+    private async Task HandleAutocompleteReferenteAsync(string query)
+    {
+        if (_httpClient == null || string.IsNullOrWhiteSpace(_settings?.Api?.BaseUrl))
+        {
+            _logger.LogWarning("Autocomplete referente: API non configurata (httpClient={HasClient}, baseUrl={BaseUrl})",
+                _httpClient != null, _settings?.Api?.BaseUrl);
+            return;
+        }
+
+        try
+        {
+            var plantId = _settings.Api.IdImpianto;
+            var url = $"{_settings.Api.BaseUrl.TrimEnd('/')}/api/v1/visit-requests/referents" +
+                      $"?plantId={plantId}&search={Uri.EscapeDataString(query)}";
+
+            _logger.LogDebug("Autocomplete referente: GET {Url}", url);
+
+            var response = await _httpClient.GetAsync(url);
+            if (!response.IsSuccessStatusCode)
+            {
+                _logger.LogWarning("Autocomplete referente: HTTP {StatusCode} da {Url}", (int)response.StatusCode, url);
+                return;
+            }
+
+            var body = await response.Content.ReadAsStringAsync();
+            var items = JsonSerializer.Deserialize<ReferentSuggestion[]>(body,
+                new JsonSerializerOptions { PropertyNameCaseInsensitive = true });
+            var safeJson = JsonSerializer.Serialize(items,
+                new JsonSerializerOptions { PropertyNamingPolicy = JsonNamingPolicy.CamelCase });
+
+            await Browser.CoreWebView2.ExecuteScriptAsync(
+                $"showReferenteSuggestions({safeJson});");
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Autocomplete referente fallito per query: {Query}", query);
+        }
+    }
+
     private async Task HandleRegistrazioneAsync(RegistrazioneData? data)
     {
         if (data == null) return;
@@ -286,15 +668,16 @@ public partial class MainWindow : Window
             // Prepara il payload JSON (immagine come base64 senza il prefisso data:...)
             var payload = new
             {
-                plantId       = _settings?.Api?.IdImpianto,
-                firstName     = data.Nome,
-                lastName      = data.Cognome,
-                email         = data.Email,
-                company       = data.Azienda,
-                contactPerson = data.Rif,
-                notes         = data.Note,
-                photo         = EstraiBase64(data.Immagine),
-                termsVersion  = data.PrivacyVersion
+                plantId                = _settings?.Api?.IdImpianto,
+                firstName              = data.Nome,
+                lastName               = data.Cognome,
+                email                  = data.Email,
+                company                = data.Azienda,
+                referentId             = data.IdReferente,
+                idPoolTitoloVisitatore = data.IdPoolTitoloVisitatore,
+                notes                  = data.Note,
+                photo                  = EstraiBase64(data.Immagine),
+                termsVersion           = data.PrivacyVersion
             };
 
             var json = JsonSerializer.Serialize(payload,
@@ -354,6 +737,9 @@ public partial class MainWindow : Window
 
     private void Cleanup()
     {
+        StopBadgeScan();
+        try { _readerConnector?.Disconnect(); } catch { }
+        _readerConnector = null;
         try { _relayMng?.Dispose(); } catch { }
         _relayMng = null;
         _httpClient?.Dispose();
@@ -410,18 +796,6 @@ public partial class MainWindow : Window
         return $"window.setSlideshow({imagesJson}, {interval});";
     }
 
-    private AppSettings? LoadSettings()
-    {
-        try
-        {
-            var path = Path.Combine(AppContext.BaseDirectory, "appsettings.json");
-            if (!File.Exists(path)) return null;
-
-            var json = File.ReadAllText(path);
-            return JsonSerializer.Deserialize<AppSettings>(json, new JsonSerializerOptions { PropertyNameCaseInsensitive = true });
-        }
-        catch { return null; }
-    }
 
     private sealed class JsMessage
     {
@@ -429,6 +803,7 @@ public partial class MainWindow : Window
         public string? Page { get; set; }
         public string? Query { get; set; }
         public RegistrazioneData? Data { get; set; }
+        public int? VisitRequestId { get; set; }
     }
 
     private sealed class RegistrazioneData
@@ -437,7 +812,8 @@ public partial class MainWindow : Window
         public string Cognome { get; set; } = string.Empty;
         public string Email { get; set; } = string.Empty;
         public string? Azienda { get; set; }
-        public string? Rif { get; set; }
+        public int? IdReferente { get; set; }
+        public int? IdPoolTitoloVisitatore { get; set; }
         public string? Note { get; set; }
         public string? Immagine { get; set; }
         public string? PrivacyVersion { get; set; }
@@ -449,9 +825,10 @@ public partial class MainWindow : Window
         public string? CameraDeviceLabel { get; set; }
         public int SuccessRedirectSeconds { get; set; } = 5;
         public int BookingInactivitySeconds { get; set; } = 60;
-        public string[] RequiredFields { get; set; } = ["nome", "cognome", "immagine"];
+        public string[]? RequiredFields { get; set; }
         public SlideshowSettings? Slideshow { get; set; }
         public RelaySettings? Relay { get; set; }
+        public ReaderSettings? Reader { get; set; }
         public ApiSettings? Api { get; set; }
     }
 
@@ -473,7 +850,8 @@ public partial class MainWindow : Window
         public string? Password { get; set; }
         public int TimeoutSeconds { get; set; } = 30;
         public int IdImpianto { get; set; }
-        public bool AutocompleteEnabled { get; set; } = false;
+        public bool AutocompleteEnabled_LastName { get; set; } = false;
+        public bool AutocompleteEnabled_Referent { get; set; } = true;
     }
 
     private sealed class ApiResponse
@@ -491,5 +869,27 @@ public partial class MainWindow : Window
         public string? Company { get; set; }
         public string? ContactPerson { get; set; }
         public DateTime? RequestDate { get; set; }
+    }
+
+    private sealed class ReferentSuggestion
+    {
+        public int Id { get; set; }
+        public string? FirstName { get; set; }
+        public string? LastName { get; set; }
+    }
+
+    private sealed class ReaderSettings
+    {
+        public string? PortName { get; set; }
+        public int BaudRate { get; set; } = 115200;
+        public int DeviceAddress { get; set; } = 254;
+        public int PollIntervalMs { get; set; } = 500;
+    }
+
+    private sealed class BadgeValidationResponse
+    {
+        public int Id { get; set; }
+        public string? Numero { get; set; }
+        public string? Codice { get; set; }
     }
 }

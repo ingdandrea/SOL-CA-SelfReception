@@ -81,6 +81,7 @@
 
     <footer>
         <button class="btn-primary" id="btnNew">Richiesta Visita</button>
+        <button class="btn-secondary" id="btnAssocReferente">Associa referente</button>
     </footer>
 
     <script>
@@ -102,6 +103,11 @@
         /* ===== Navigazione verso seconda pagina ===== */
         document.getElementById("btnNew").addEventListener("click", () => {
             openPrivacyPopup();
+        });
+
+        /* ===== Associa referente: nessuna privacy, va dritto alla pagina ===== */
+        document.getElementById("btnAssocReferente").addEventListener("click", () => {
+            location.href = "associa_referente.html";
         });
 
         /* ===== Slideshow: WPF chiamerà window.setSlideshow(imgs, seconds) ===== */

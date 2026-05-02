@@ -321,7 +321,7 @@
             display: flex;
             align-items: center;
             justify-content: center;
-            z-index: 9999;
+            z-index: 10001;
         }
 
             .error-overlay.hidden {
@@ -640,14 +640,29 @@
                         <input id="azienda" type="text">
                     </div>
 
-                    <div class="field half">
-                        <label>Rif. interno da contattare</label>
-                        <input id="rif" type="text">
+                    <div class="field half" style="position:relative;">
+                        <label>Referente</label>
+                        <input id="referente" type="text" autocomplete="off">
+                        <input id="idReferente" type="hidden" value="">
+                        <div id="referenteSuggestions" class="suggestions-dropdown hidden"></div>
                     </div>
 
                     <div class="field full">
                         <label>Note</label>
                         <textarea id="note"></textarea>
+                    </div>
+
+                    <div class="field full">
+                        <label>Tessera visitatore</label>
+                        <div class="badge-field-row">
+                            <button type="button" class="btn-badge-scan" id="btnReadBadge">
+                                <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24" fill="currentColor"><path d="M20 4H4c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V6c0-1.1-.9-2-2-2zm0 14H4V6h16v12zM6 10h2v4H6zm3-2h2v8H9zm3 4h2v4h-2zm3-3h2v7h-2z"/></svg>
+                                <span>Leggi tessera</span>
+                            </button>
+                            <input id="badgeNumero" type="text" readonly disabled placeholder="">
+                            <button type="button" class="btn-badge-clear hidden" id="btnClearBadge">&times;</button>
+                        </div>
+                        <input id="idPoolTitoloVisitatore" type="hidden" value="">
                     </div>
                 </div>
 
@@ -718,6 +733,26 @@
             </div>
             <div class="success-title">Richiesta inviata!</div>
             <div class="success-message">Tra <span id="successCountdown"></span> secondi sarà possibile effettuare una nuova richiesta.</div>
+        </div>
+    </div>
+
+    <!-- ===== Overlay Lettura Badge ===== -->
+    <div id="badgeOverlay" class="badge-overlay hidden">
+        <div class="badge-panel">
+            <div class="badge-nfc-anim">
+                <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" width="120" height="120">
+                    <!-- Card icon -->
+                    <rect x="10" y="30" width="45" height="32" rx="4" fill="var(--accent)" opacity=".85"/>
+                    <rect x="16" y="36" width="12" height="9" rx="2" fill="#fff" opacity=".6"/>
+                    <!-- Contactless waves -->
+                    <path class="badge-wave badge-wave-1" d="M68 46 C74 38, 74 54, 68 46" stroke="var(--accent)" stroke-width="3" fill="none" stroke-linecap="round"/>
+                    <path class="badge-wave badge-wave-2" d="M76 46 C85 34, 85 58, 76 46" stroke="var(--accent)" stroke-width="3" fill="none" stroke-linecap="round"/>
+                    <path class="badge-wave badge-wave-3" d="M84 46 C96 30, 96 62, 84 46" stroke="var(--accent)" stroke-width="3" fill="none" stroke-linecap="round"/>
+                </svg>
+            </div>
+            <div class="badge-title">In attesa della tessera...</div>
+            <div class="badge-instructions">Scegli una tessera tra quelle disponibili<br>ed avvicinala al lettore</div>
+            <button class="btn-badge-cancel" id="btnBadgeCancel">Annulla</button>
         </div>
     </div>
 
@@ -985,7 +1020,7 @@
         let autocompleteTimer = null;
 
         cognomeInput.addEventListener("input", () => {
-            if (!window._autocompleteEnabled) return;
+            if (!window._autocompleteEnabled_LastName) return;
 
             const query = cognomeInput.value.trim();
             clearTimeout(autocompleteTimer);
@@ -1064,6 +1099,117 @@
         }
         window.showAutocompleteSuggestions = showAutocompleteSuggestions;
 
+        // ===== AUTOCOMPLETE REFERENTE =====
+        const referenteInput = document.getElementById("referente");
+        if (window._autocompleteEnabled_Referent) {
+            referenteInput.placeholder = "Cerca per cognome o nome...";
+        }
+        const idReferenteInput = document.getElementById("idReferente");
+        const referenteSuggestionsDiv = document.getElementById("referenteSuggestions");
+        let referenteTimer = null;
+
+        referenteInput.addEventListener("input", () => {
+            if (!window._autocompleteEnabled_Referent) return;
+            // Se l'utente modifica il testo, invalida la selezione precedente
+            idReferenteInput.value = "";
+
+            const query = referenteInput.value.trim();
+            clearTimeout(referenteTimer);
+
+            if (query.length < 2) {
+                hideReferenteSuggestions();
+                return;
+            }
+
+            referenteTimer = setTimeout(() => {
+                if (window.chrome && window.chrome.webview)
+                    window.chrome.webview.postMessage({ action: "autocomplete_referente", query });
+            }, 300);
+        });
+
+        referenteInput.addEventListener("blur", () => {
+            hideReferenteSuggestions();
+        });
+
+        function hideReferenteSuggestions() {
+            referenteSuggestionsDiv.classList.add("hidden");
+            referenteSuggestionsDiv.innerHTML = "";
+        }
+
+        function showReferenteSuggestions(items) {
+            if (!Array.isArray(items) || items.length === 0) {
+                hideReferenteSuggestions();
+                return;
+            }
+
+            const rect = referenteInput.getBoundingClientRect();
+            referenteSuggestionsDiv.style.left  = rect.left + "px";
+            referenteSuggestionsDiv.style.top   = (rect.bottom + 8) + "px";
+            referenteSuggestionsDiv.style.width  = rect.width + "px";
+
+            referenteSuggestionsDiv.innerHTML = "";
+
+            items.forEach(item => {
+                const div = document.createElement("div");
+                div.className = "suggestion-item";
+                div.innerHTML = `
+                    <div class="sug-name">${item.lastName || ""} ${item.firstName || ""}</div>`;
+
+                div.addEventListener("mousedown", (e) => {
+                    e.preventDefault();
+                    referenteInput.value = `${item.lastName || ""} ${item.firstName || ""}`.trim();
+                    idReferenteInput.value = item.id;
+                    hideReferenteSuggestions();
+                });
+
+                referenteSuggestionsDiv.appendChild(div);
+            });
+
+            referenteSuggestionsDiv.classList.remove("hidden");
+        }
+        window.showReferenteSuggestions = showReferenteSuggestions;
+
+        // ===== BADGE VISITATORE =====
+        const badgeOverlay = document.getElementById("badgeOverlay");
+
+        document.getElementById("btnReadBadge").addEventListener("click", () => {
+            resetInactivityTimer();
+            badgeOverlay.classList.remove("hidden");
+            if (window.chrome && window.chrome.webview)
+                window.chrome.webview.postMessage({ action: "badge_start_scan" });
+        });
+
+        document.getElementById("btnBadgeCancel").addEventListener("click", () => {
+            resetInactivityTimer();
+            badgeOverlay.classList.add("hidden");
+            if (window.chrome && window.chrome.webview)
+                window.chrome.webview.postMessage({ action: "badge_stop_scan" });
+        });
+
+        function showBadgeResult(data) {
+            badgeOverlay.classList.add("hidden");
+            document.getElementById("badgeNumero").value = data.numero;
+            document.getElementById("idPoolTitoloVisitatore").value = data.id;
+            document.getElementById("btnClearBadge").classList.remove("hidden");
+            document.getElementById("btnReadBadge").disabled = true;
+            resetInactivityTimer();
+        }
+        window.showBadgeResult = showBadgeResult;
+
+        function showBadgeError(msg) {
+            showError(msg);
+            // Overlay badge resta aperto, polling continua
+        }
+        window.showBadgeError = showBadgeError;
+
+        document.getElementById("btnClearBadge").addEventListener("click", () => {
+            document.getElementById("badgeNumero").value = "";
+            document.getElementById("idPoolTitoloVisitatore").value = "";
+            document.getElementById("btnClearBadge").classList.add("hidden");
+            document.getElementById("btnReadBadge").disabled = false;
+            resetInactivityTimer();
+        });
+
         // ===== INVIO RICHIESTA =====
         document.getElementById("btnSend").addEventListener("click", () => {
             const formData = {
@@ -1071,7 +1217,8 @@
                 cognome: document.getElementById("cognome").value.trim(),
                 email: document.getElementById("email").value.trim(),
                 azienda: document.getElementById("azienda").value.trim(),
-                rif: document.getElementById("rif").value.trim(),
+                idReferente: parseInt(document.getElementById("idReferente").value) || null,
+                idPoolTitoloVisitatore: parseInt(document.getElementById("idPoolTitoloVisitatore").value) || null,
                 note: document.getElementById("note").value.trim(),
                 immagine: capturedImageData,
                 privacyVersion: window._privacyVersion || ""
@@ -1083,6 +1230,11 @@
             );
             if (missing.length > 0) {
                 showError("Compila tutti i campi obbligatori (*) e allega la scansione del documento.");
+                return;
+            }
+
+            if (!document.getElementById("idPoolTitoloVisitatore").value) {
+                showError("È necessario associare una tessera visitatore prima dell'invio.");
                 return;
             }
 

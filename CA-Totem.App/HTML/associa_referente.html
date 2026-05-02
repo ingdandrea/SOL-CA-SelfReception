@@ -1,0 +1,488 @@
+<!doctype html>
+<html lang="it">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
+    <title>Totem - Associa Referente</title>
+    <link rel="stylesheet" href="common.css">
+
+    <style>
+        html, body { overflow: hidden; }
+
+        main {
+            flex: 1;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 20px;
+        }
+
+        /* ===== Pannello scan NFC inline ===== */
+        .scan-card {
+            background: var(--card);
+            border-radius: var(--radius);
+            box-shadow: 0 8px 18px rgba(0,0,0,.08);
+            padding: 60px 50px;
+            text-align: center;
+            max-width: 720px;
+            width: 90%;
+        }
+        .scan-card .badge-nfc-anim svg { width: 200px; height: 200px; }
+        .scan-card .scan-title {
+            font-size: 36px;
+            font-weight: 900;
+            color: var(--accent);
+            margin-top: 16px;
+        }
+        .scan-card .scan-instructions {
+            font-size: 24px;
+            color: var(--muted);
+            margin: 18px 0 28px;
+            line-height: 1.4;
+        }
+
+        /* ===== Card dati visitatore ===== */
+        .visitor-card {
+            background: var(--card);
+            border-radius: var(--radius);
+            box-shadow: 0 8px 18px rgba(0,0,0,.08);
+            padding: 40px 50px;
+            max-width: 820px;
+            width: 92%;
+        }
+        .visitor-card h2 {
+            margin: 0 0 24px;
+            color: var(--accent);
+            font-size: 28px;
+            border-bottom: 4px solid var(--accent);
+            padding-bottom: 12px;
+        }
+        .visitor-row {
+            display: grid;
+            grid-template-columns: 220px 1fr;
+            gap: 12px 20px;
+            margin: 14px 0;
+            font-size: 22px;
+        }
+        .visitor-row .lbl {
+            color: var(--muted);
+            font-weight: 700;
+        }
+        .visitor-row .val {
+            color: var(--text);
+            font-weight: 700;
+        }
+        .visitor-status {
+            margin-top: 18px;
+            padding: 12px 18px;
+            border-radius: 12px;
+            font-size: 18px;
+            font-weight: 700;
+        }
+        .visitor-status.assigned {
+            background: #f0fdf4;
+            border: 2px solid #86efac;
+            color: #15803d;
+        }
+        .visitor-status.unassigned {
+            background: #fff7ed;
+            border: 2px solid #fdba74;
+            color: #c2410c;
+        }
+        .visitor-actions {
+            margin-top: 30px;
+            display: flex;
+            gap: 16px;
+            flex-wrap: wrap;
+            justify-content: center;
+        }
+        .visitor-actions button {
+            min-width: 260px;
+            height: 76px;
+            font-size: 22px;
+            padding: 0 28px;
+        }
+        .btn-action-primary {
+            background: linear-gradient(180deg, var(--accent), var(--accentDark));
+            color: #fff;
+            border: none;
+            box-shadow: 0 8px 16px rgba(0,0,0,.18);
+        }
+        .btn-action-end {
+            background: #d32f2f;
+            color: #fff;
+            border: none;
+            box-shadow: 0 8px 16px rgba(211,47,47,.3);
+        }
+        .btn-action-cancel {
+            background: transparent;
+            color: var(--muted);
+            border: 3px solid var(--border);
+        }
+
+        /* ===== Success / Error popups ===== */
+        .feedback-overlay {
+            position: fixed; inset: 0;
+            z-index: 11000;
+            background: rgba(0,0,0,.55);
+            display: flex; align-items: center; justify-content: center;
+        }
+        .feedback-overlay.hidden { display: none; }
+        .feedback-panel {
+            background: #fff;
+            border-radius: 24px;
+            padding: 50px 60px;
+            max-width: 640px;
+            width: 90%;
+            text-align: center;
+        }
+        .feedback-panel.success {
+            border-top: 8px solid #16a34a;
+        }
+        .feedback-panel.error {
+            border-top: 8px solid #d32f2f;
+        }
+        .feedback-icon {
+            width: 96px;
+            height: 96px;
+            margin: 0 auto 18px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            border-radius: 50%;
+        }
+        .feedback-panel.success .feedback-icon {
+            background: #f0fdf4;
+            color: #16a34a;
+        }
+        .feedback-panel.error .feedback-icon {
+            background: #fef2f2;
+            color: #d32f2f;
+        }
+        .feedback-icon svg { width: 60px; height: 60px; }
+        .feedback-title {
+            font-size: 30px;
+            font-weight: 900;
+            margin-bottom: 12px;
+        }
+        .feedback-panel.success .feedback-title { color: #15803d; }
+        .feedback-panel.error .feedback-title { color: #b91c1c; }
+        .feedback-message {
+            font-size: 20px;
+            color: var(--muted);
+            line-height: 1.4;
+        }
+        .feedback-panel button {
+            margin-top: 24px;
+            background: var(--accent);
+            color: #fff;
+            border: none;
+            padding: 14px 40px;
+            border-radius: 14px;
+            font-size: 20px;
+            cursor: pointer;
+        }
+    </style>
+</head>
+
+<body>
+
+    <header>
+        <div class="header-grid">
+            <div class="header-left">
+                Associa Referente<br>
+                <span>Procedura accoglienza visitatore</span>
+            </div>
+
+            <div class="header-center">
+                <img src="logo.png" alt="Logo">
+            </div>
+
+            <div class="header-right">
+                <div class="time" id="time">--:--</div>
+                <div id="date">----</div>
+            </div>
+        </div>
+    </header>
+
+    <main id="mainArea">
+        <!-- Stato 1: scan badge visitatore -->
+        <div class="scan-card" id="cardScanVisitor">
+            <div class="badge-nfc-anim">
+                <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">
+                    <rect x="10" y="30" width="45" height="32" rx="4" fill="var(--accent)" opacity=".85"/>
+                    <rect x="16" y="36" width="12" height="9" rx="2" fill="#fff" opacity=".6"/>
+                    <path class="badge-wave badge-wave-1" d="M68 46 C74 38, 74 54, 68 46" stroke="var(--accent)" stroke-width="3" fill="none" stroke-linecap="round"/>
+                    <path class="badge-wave badge-wave-2" d="M76 46 C85 34, 85 58, 76 46" stroke="var(--accent)" stroke-width="3" fill="none" stroke-linecap="round"/>
+                    <path class="badge-wave badge-wave-3" d="M84 46 C96 30, 96 62, 84 46" stroke="var(--accent)" stroke-width="3" fill="none" stroke-linecap="round"/>
+                </svg>
+            </div>
+            <div class="scan-title">Avvicina Badge Visitatore</div>
+            <div class="scan-instructions">In attesa della tessera visitatore...</div>
+        </div>
+
+        <!-- Stato 2: dati visitatore + bottoni dinamici -->
+        <div class="visitor-card hidden" id="cardVisitorData">
+            <h2 id="visitorTitle">Visitatore</h2>
+            <div class="visitor-row">
+                <div class="lbl">Cognome / Nome</div>
+                <div class="val" id="vNome">-</div>
+            </div>
+            <div class="visitor-row">
+                <div class="lbl">Azienda</div>
+                <div class="val" id="vAzienda">-</div>
+            </div>
+            <div class="visitor-row">
+                <div class="lbl">Tessera</div>
+                <div class="val" id="vTessera">-</div>
+            </div>
+            <div class="visitor-row">
+                <div class="lbl">Referente richiesto</div>
+                <div class="val" id="vRefRichiesto">-</div>
+            </div>
+            <div class="visitor-row hidden" id="rowRefAssegnato">
+                <div class="lbl">Referente assegnato</div>
+                <div class="val" id="vRefAssegnato">-</div>
+            </div>
+
+            <div class="visitor-status" id="visitorStatus"></div>
+
+            <div class="visitor-actions" id="visitorActions">
+                <!-- bottoni iniettati da JS in base allo stato -->
+            </div>
+        </div>
+
+        <!-- Stato 3: scan badge referente -->
+        <div class="scan-card hidden" id="cardScanReferent">
+            <div class="badge-nfc-anim">
+                <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">
+                    <rect x="10" y="30" width="45" height="32" rx="4" fill="#16a34a" opacity=".85"/>
+                    <rect x="16" y="36" width="12" height="9" rx="2" fill="#fff" opacity=".6"/>
+                    <path class="badge-wave badge-wave-1" d="M68 46 C74 38, 74 54, 68 46" stroke="#16a34a" stroke-width="3" fill="none" stroke-linecap="round"/>
+                    <path class="badge-wave badge-wave-2" d="M76 46 C85 34, 85 58, 76 46" stroke="#16a34a" stroke-width="3" fill="none" stroke-linecap="round"/>
+                    <path class="badge-wave badge-wave-3" d="M84 46 C96 30, 96 62, 84 46" stroke="#16a34a" stroke-width="3" fill="none" stroke-linecap="round"/>
+                </svg>
+            </div>
+            <div class="scan-title">Avvicina Badge Referente</div>
+            <div class="scan-instructions">Lettura del badge personale del referente...</div>
+            <button class="btn-badge-cancel" id="btnReferentCancel">Annulla</button>
+        </div>
+    </main>
+
+    <footer>
+        <button class="btn-secondary" id="btnHome">Torna alla home</button>
+    </footer>
+
+    <!-- Feedback overlay (success / error) -->
+    <div class="feedback-overlay hidden" id="feedbackOverlay">
+        <div class="feedback-panel" id="feedbackPanel">
+            <div class="feedback-icon" id="feedbackIcon"></div>
+            <div class="feedback-title" id="feedbackTitle"></div>
+            <div class="feedback-message" id="feedbackMessage"></div>
+            <button id="btnFeedbackClose" class="hidden">OK</button>
+        </div>
+    </div>
+
+    <script>
+        /* ===== Clock ===== */
+        function tick() {
+            const d = new Date();
+            const hh = String(d.getHours()).padStart(2, "0");
+            const mm = String(d.getMinutes()).padStart(2, "0");
+            const ss = String(d.getSeconds()).padStart(2, "0");
+            document.getElementById("time").textContent = `${hh}:${mm}:${ss}`;
+
+            const options = { weekday: "long", day: "2-digit", month: "long", year: "numeric" };
+            let dateStr = d.toLocaleDateString("it-IT", options);
+            dateStr = dateStr.charAt(0).toUpperCase() + dateStr.slice(1);
+            document.getElementById("date").textContent = dateStr;
+        }
+        tick(); setInterval(tick, 1000);
+
+        /* ===== Stato pagina ===== */
+        let currentVisit = null; // { visitRequestId, idReferenteAssegnato, ... }
+
+        function postToHost(payload) {
+            if (window.chrome && window.chrome.webview)
+                window.chrome.webview.postMessage(payload);
+        }
+
+        function showCard(id) {
+            ["cardScanVisitor", "cardVisitorData", "cardScanReferent"]
+                .forEach(c => document.getElementById(c).classList.add("hidden"));
+            document.getElementById(id).classList.remove("hidden");
+        }
+
+        function goHome() {
+            postToHost({ action: "assoc_stop_scan" });
+            location.href = "index.html";
+        }
+        document.getElementById("btnHome").addEventListener("click", goHome);
+
+        /* ===== Inactivity timer ===== */
+        let inactivityTimer = null;
+        function resetInactivity() {
+            if (inactivityTimer) clearTimeout(inactivityTimer);
+            const secs = window._bookingInactivitySeconds || 60;
+            inactivityTimer = setTimeout(goHome, secs * 1000);
+        }
+        ["click", "touchstart", "keydown", "mousemove"].forEach(ev =>
+            document.addEventListener(ev, resetInactivity, { passive: true }));
+
+        /* ===== STATO 1: scan visitatore ===== */
+        function startVisitorScan() {
+            currentVisit = null;
+            showCard("cardScanVisitor");
+            postToHost({ action: "assoc_start_scan_visitor" });
+            resetInactivity();
+        }
+
+        // C# → JS: visitatore trovato
+        window.showAssocVisitor = function (data) {
+            currentVisit = data;
+            renderVisitorCard(data);
+            showCard("cardVisitorData");
+            resetInactivity();
+        };
+
+        window.showAssocVisitorError = function (msg) {
+            // Errore non bloccante: il polling continua. Mostra solo un toast/popup breve.
+            showFeedback("error", "Tessera non valida", msg || "Nessuna richiesta visita aperta per questa tessera.", true);
+            resetInactivity();
+        };
+
+        function renderVisitorCard(d) {
+            document.getElementById("vNome").textContent =
+                ((d.lastName || "") + " " + (d.firstName || "")).trim() || "-";
+            document.getElementById("vAzienda").textContent = d.company || "-";
+            document.getElementById("vTessera").textContent = d.badgeNumero || "-";
+            document.getElementById("vRefRichiesto").textContent = d.referenteRichiestoNome || "(non indicato)";
+
+            const rowAss = document.getElementById("rowRefAssegnato");
+            const status = document.getElementById("visitorStatus");
+            const actions = document.getElementById("visitorActions");
+
+            const isAssigned = !!d.idReferenteAssegnato;
+
+            if (isAssigned) {
+                document.getElementById("vRefAssegnato").textContent = d.referenteAssegnatoNome || "-";
+                rowAss.classList.remove("hidden");
+                status.className = "visitor-status assigned";
+                status.textContent = "Visita in corso — Referente già associato";
+            } else {
+                rowAss.classList.add("hidden");
+                status.className = "visitor-status unassigned";
+                status.textContent = "Visita in attesa di accoglienza — Nessun referente associato";
+            }
+
+            // Bottoni dinamici
+            actions.innerHTML = "";
+            if (isAssigned) {
+                addAction(actions, "ASSOCIA ALTRO REFERENTE", "btn-action-primary", () => startReferentScan());
+                addAction(actions, "FINE VISITA", "btn-action-end", () => endVisit());
+            } else {
+                addAction(actions, "ASSOCIA REFERENTE", "btn-action-primary", () => startReferentScan());
+            }
+            addAction(actions, "ANNULLA", "btn-action-cancel", goHome);
+        }
+
+        function addAction(container, label, cls, handler) {
+            const b = document.createElement("button");
+            b.className = cls;
+            b.textContent = label;
+            b.addEventListener("click", handler);
+            container.appendChild(b);
+        }
+
+        /* ===== STATO 3: scan referente ===== */
+        function startReferentScan() {
+            if (!currentVisit || !currentVisit.visitRequestId) return;
+            showCard("cardScanReferent");
+            postToHost({
+                action: "assoc_start_scan_referent",
+                visitRequestId: currentVisit.visitRequestId
+            });
+            resetInactivity();
+        }
+
+        document.getElementById("btnReferentCancel").addEventListener("click", () => {
+            postToHost({ action: "assoc_stop_scan" });
+            // torna alla card dati visitatore
+            renderVisitorCard(currentVisit);
+            showCard("cardVisitorData");
+            resetInactivity();
+        });
+
+        // C# → JS: associazione referente OK
+        window.showAssocReferentOk = function (data) {
+            showFeedback("success", "ASSOCIAZIONE EFFETTUATA",
+                "Referente: " + (data?.referentName || ""), false);
+            setTimeout(goHome, 3000);
+        };
+
+        // C# → JS: errore badge referente (polling continua)
+        window.showAssocReferentError = function (msg) {
+            showFeedback("error", "Badge non valido",
+                msg || "Il badge letto non e abilitato come referente.", true);
+            resetInactivity();
+        };
+
+        /* ===== FINE VISITA ===== */
+        function endVisit() {
+            if (!currentVisit || !currentVisit.visitRequestId) return;
+            postToHost({
+                action: "assoc_end_visit",
+                visitRequestId: currentVisit.visitRequestId
+            });
+            resetInactivity();
+        }
+
+        window.showAssocEndOk = function () {
+            showFeedback("success", "VISITA TERMINATA",
+                "Il badge resta attivo solo per uscire dai tornelli.", false);
+            setTimeout(goHome, 3000);
+        };
+
+        window.showAssocEndError = function (msg) {
+            showFeedback("error", "Errore",
+                msg || "Impossibile terminare la visita. Riprovare.", true);
+        };
+
+        /* ===== FEEDBACK overlay ===== */
+        const feedbackOverlay = document.getElementById("feedbackOverlay");
+        const feedbackPanel   = document.getElementById("feedbackPanel");
+        const feedbackIcon    = document.getElementById("feedbackIcon");
+        const feedbackTitle   = document.getElementById("feedbackTitle");
+        const feedbackMessage = document.getElementById("feedbackMessage");
+        const btnFeedbackClose = document.getElementById("btnFeedbackClose");
+
+        const ICON_OK = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>';
+        const ICON_ERR = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>';
+
+        function showFeedback(type, title, message, dismissible) {
+            feedbackPanel.classList.remove("success", "error");
+            feedbackPanel.classList.add(type);
+            feedbackIcon.innerHTML = type === "success" ? ICON_OK : ICON_ERR;
+            feedbackTitle.textContent = title;
+            feedbackMessage.textContent = message;
+            btnFeedbackClose.classList.toggle("hidden", !dismissible);
+            feedbackOverlay.classList.remove("hidden");
+            if (dismissible) {
+                // auto-dismiss dopo 3 sec
+                setTimeout(hideFeedback, 3000);
+            }
+        }
+        function hideFeedback() {
+            feedbackOverlay.classList.add("hidden");
+        }
+        btnFeedbackClose.addEventListener("click", hideFeedback);
+
+        /* ===== Avvio: parte subito lo scan visitatore ===== */
+        window.addEventListener("load", () => {
+            startVisitorScan();
+            resetInactivity();
+        });
+    </script>
+
+</body>
+</html>
