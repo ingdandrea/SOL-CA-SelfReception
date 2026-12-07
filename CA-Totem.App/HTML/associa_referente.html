@@ -3,8 +3,9 @@
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
-    <title>Totem - Associa Referente</title>
+    <title data-loc="assoc.title">Totem - Associa Referente</title>
     <link rel="stylesheet" href="common.css">
+    <script src="locale/locale.js"></script>
 
     <style>
         html, body { overflow: hidden; }
@@ -22,17 +23,17 @@
             background: var(--card);
             border-radius: var(--radius);
             box-shadow: 0 8px 18px rgba(0,0,0,.08);
-            padding: 60px 50px;
+            padding: 50px;
             text-align: center;
-            max-width: 720px;
-            width: 90%;
+            max-width: 980px;
+            width: 92%;
         }
-        .scan-card .badge-nfc-anim svg { width: 200px; height: 200px; }
+        .scan-card .badge-nfc-anim svg { width: 180px; height: 180px; }
         .scan-card .scan-title {
             font-size: 36px;
             font-weight: 900;
             color: var(--accent);
-            margin-top: 16px;
+            margin-top: 12px;
         }
         .scan-card .scan-instructions {
             font-size: 24px;
@@ -40,6 +41,39 @@
             margin: 18px 0 28px;
             line-height: 1.4;
         }
+
+        .scan-instructions-rich {
+            text-align: left;
+        }
+
+            .scan-instructions-rich p {
+                margin: 0 0 14px;
+                font-size: 22px;
+                color: var(--text);
+            }
+
+            .scan-instructions-rich p:nth-of-type(1) {
+                font-weight: 700;
+                color: var(--accent);
+                text-align: center;
+                font-size: 24px;
+                margin-bottom: 22px;
+            }
+
+            .scan-instructions-rich ul {
+                margin: 6px 0 0;
+                padding-left: 28px;
+                font-size: 20px;
+                color: var(--text);
+                line-height: 1.45;
+            }
+
+            .scan-instructions-rich ul li {
+                margin-bottom: 8px;
+            }
+            .scan-instructions-rich ul li:last-child {
+                margin-bottom: 0;
+            }
 
         /* ===== Card dati visitatore ===== */
         .visitor-card {
@@ -182,6 +216,114 @@
             font-size: 20px;
             cursor: pointer;
         }
+
+        /* ===== Overlay Fine Visita (extended) ===== */
+        .ev-overlay {
+            position: fixed; inset: 0;
+            z-index: 11500;
+            background: rgba(0,0,0,.65);
+            display: flex; align-items: center; justify-content: center;
+            padding: 24px;
+        }
+        .ev-overlay.hidden { display: none; }
+
+        .ev-panel {
+            background: #fff;
+            border-radius: 24px;
+            padding: 60px 70px;
+            max-width: 980px;
+            width: 95%;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 24px;
+            text-align: center;
+            box-shadow: 0 20px 50px rgba(0,0,0,.35);
+            border-top: 8px solid #16a34a;
+        }
+
+        .ev-icon {
+            width: 110px;
+            height: 110px;
+            background: #f0fdf4;
+            border-radius: 50%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+            .ev-icon svg {
+                width: 64px;
+                height: 64px;
+                fill: #16a34a;
+            }
+
+        .ev-title {
+            font-size: 34px;
+            font-weight: 900;
+            color: #15803d;
+            line-height: 1.25;
+        }
+
+        .ev-message {
+            font-size: 22px;
+            color: var(--text);
+            line-height: 1.45;
+            max-width: 880px;
+        }
+
+            .ev-message p {
+                margin: 0 0 14px;
+            }
+            .ev-message p:last-child {
+                margin-bottom: 0;
+            }
+            .ev-message .ev-note {
+                margin-top: 18px;
+                padding: 12px 16px;
+                background: #fff7ed;
+                border: 2px solid #fdba74;
+                color: #9a3412;
+                border-radius: 12px;
+                font-weight: 700;
+            }
+            .ev-message .ev-thanks {
+                margin-top: 22px;
+                font-weight: 800;
+                color: var(--accent);
+                font-size: 24px;
+            }
+
+        .ev-footer {
+            margin-top: 12px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 24px;
+            width: 100%;
+            border-top: 2px solid #e5e7eb;
+            padding-top: 22px;
+        }
+
+        .ev-countdown {
+            font-size: 18px;
+            color: var(--muted);
+            font-weight: 600;
+            text-align: left;
+        }
+
+        .btn-ev-close {
+            background: var(--accent);
+            color: #fff;
+            border: none;
+            min-width: 160px;
+            height: 60px;
+            font-size: 22px;
+            font-weight: 800;
+            padding: 0 28px;
+            border-radius: 14px;
+            cursor: pointer;
+        }
+            .btn-ev-close:active { transform: scale(.98); }
     </style>
 </head>
 
@@ -189,9 +331,9 @@
 
     <header>
         <div class="header-grid">
-            <div class="header-left">
-                Associa Referente<br>
-                <span>Procedura accoglienza visitatore</span>
+            <div class="header-left" data-loc-html="assoc.header.title">
+                Gestione<br>
+                visita
             </div>
 
             <div class="header-center">
@@ -217,31 +359,39 @@
                     <path class="badge-wave badge-wave-3" d="M84 46 C96 30, 96 62, 84 46" stroke="var(--accent)" stroke-width="3" fill="none" stroke-linecap="round"/>
                 </svg>
             </div>
-            <div class="scan-title">Avvicina Badge Visitatore</div>
-            <div class="scan-instructions">In attesa della tessera visitatore...</div>
+            <div class="scan-title" data-loc="assoc.scan.visitor.title">Avvicina Badge Visitatore</div>
+            <div class="scan-instructions scan-instructions-rich">
+                <p data-loc="assoc.scan.visitor.intro">Per identificare la richiesta di visita, avvicina il badge 'Visitatore' al lettore.</p>
+                <p data-loc="assoc.scan.visitor.afterIntro">Una volta caricata la tua richiesta sarà possibile:</p>
+                <ul>
+                    <li data-loc="assoc.scan.visitor.bullet1">prendere visione dello stato di 'presa in carico' da parte dell'accompagnatore richiesto</li>
+                    <li data-loc="assoc.scan.visitor.bullet2">effettuare l'associazione/modifica di un accompagnatore</li>
+                    <li data-loc="assoc.scan.visitor.bullet3">dichiarare il 'Fine visita'</li>
+                </ul>
+            </div>
         </div>
 
         <!-- Stato 2: dati visitatore + bottoni dinamici -->
         <div class="visitor-card hidden" id="cardVisitorData">
-            <h2 id="visitorTitle">Visitatore</h2>
+            <h2 id="visitorTitle" data-loc="assoc.card.title">Visitatore</h2>
             <div class="visitor-row">
-                <div class="lbl">Cognome / Nome</div>
+                <div class="lbl" data-loc="assoc.card.lblCognomeNome">Cognome / Nome</div>
                 <div class="val" id="vNome">-</div>
             </div>
             <div class="visitor-row">
-                <div class="lbl">Azienda</div>
+                <div class="lbl" data-loc="assoc.card.lblAzienda">Azienda</div>
                 <div class="val" id="vAzienda">-</div>
             </div>
             <div class="visitor-row">
-                <div class="lbl">Tessera</div>
+                <div class="lbl" data-loc="assoc.card.lblTessera">Tessera</div>
                 <div class="val" id="vTessera">-</div>
             </div>
             <div class="visitor-row">
-                <div class="lbl">Referente richiesto</div>
+                <div class="lbl" data-loc="assoc.card.lblRefRichiesto">Referente richiesto</div>
                 <div class="val" id="vRefRichiesto">-</div>
             </div>
             <div class="visitor-row hidden" id="rowRefAssegnato">
-                <div class="lbl">Referente assegnato</div>
+                <div class="lbl" data-loc="assoc.card.lblRefAssegnato">Referente assegnato</div>
                 <div class="val" id="vRefAssegnato">-</div>
             </div>
 
@@ -263,14 +413,14 @@
                     <path class="badge-wave badge-wave-3" d="M84 46 C96 30, 96 62, 84 46" stroke="#16a34a" stroke-width="3" fill="none" stroke-linecap="round"/>
                 </svg>
             </div>
-            <div class="scan-title">Avvicina Badge Referente</div>
-            <div class="scan-instructions">Lettura del badge personale del referente...</div>
-            <button class="btn-badge-cancel" id="btnReferentCancel">Annulla</button>
+            <div class="scan-title" data-loc="assoc.scan.referent.title">Avvicina Badge Referente</div>
+            <div class="scan-instructions" data-loc="assoc.scan.referent.instructions">Lettura del badge personale del referente...</div>
+            <button class="btn-badge-cancel" id="btnReferentCancel" data-loc="assoc.scan.referent.btnCancel">Annulla</button>
         </div>
     </main>
 
     <footer>
-        <button class="btn-secondary" id="btnHome">Torna alla home</button>
+        <button class="btn-secondary" id="btnHome" data-loc="assoc.btnHome">Torna alla home</button>
     </footer>
 
     <!-- Feedback overlay (success / error) -->
@@ -279,7 +429,28 @@
             <div class="feedback-icon" id="feedbackIcon"></div>
             <div class="feedback-title" id="feedbackTitle"></div>
             <div class="feedback-message" id="feedbackMessage"></div>
-            <button id="btnFeedbackClose" class="hidden">OK</button>
+            <button id="btnFeedbackClose" class="hidden" data-loc="common.btn.ok">OK</button>
+        </div>
+    </div>
+
+    <!-- ===== Overlay Fine Visita (popup esteso) ===== -->
+    <div id="endVisitOverlay" class="ev-overlay hidden">
+        <div class="ev-panel">
+            <div class="ev-icon">
+                <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9 16.17L4.83 12l-1.42 1.41L9 19 21 7l-1.41-1.41L9 16.17z"/></svg>
+            </div>
+            <div class="ev-title" data-loc="assoc.endVisit.title">Il 'FINE VISITA' è stato salvato.</div>
+            <div class="ev-message">
+                <p data-loc="assoc.endVisit.body1">Puoi lasciare qui il tuo badge e farti accompagnare all'uscita.</p>
+                <p data-loc="assoc.endVisit.body2">In alternativa, puoi conservare ancora il badge, recarti autonomamente all'uscita ed effettuare il transito tramite il badge.</p>
+                <p data-loc="assoc.endVisit.body3">In uscita troverai una cassetta di raccolta dei badge dove potrai depositare il tuo badge.</p>
+                <p class="ev-note" data-loc="assoc.endVisit.note">NOTA — I varchi di uscita permetteranno il transito solo per uscire.</p>
+                <p class="ev-thanks" data-loc="assoc.endVisit.thanks">Grazie per la visita e per la collaborazione.</p>
+            </div>
+            <div class="ev-footer">
+                <div class="ev-countdown" id="evCountdown"></div>
+                <button class="btn-ev-close" id="btnEvClose" data-loc="assoc.endVisit.btnClose">Chiudi</button>
+            </div>
         </div>
     </div>
 
@@ -293,7 +464,7 @@
             document.getElementById("time").textContent = `${hh}:${mm}:${ss}`;
 
             const options = { weekday: "long", day: "2-digit", month: "long", year: "numeric" };
-            let dateStr = d.toLocaleDateString("it-IT", options);
+            let dateStr = d.toLocaleDateString(window.localeBcp47 ? window.localeBcp47() : "it-IT", options);
             dateStr = dateStr.charAt(0).toUpperCase() + dateStr.slice(1);
             document.getElementById("date").textContent = dateStr;
         }
@@ -347,8 +518,14 @@
 
         window.showAssocVisitorError = function (msg) {
             // Errore non bloccante: il polling continua. Mostra solo un toast/popup breve.
-            showFeedback("error", "Tessera non valida", msg || "Nessuna richiesta visita aperta per questa tessera.", true);
+            showFeedback("error",
+                t("assoc.error.visitorInvalid.title"),
+                msg || t("assoc.error.visitorInvalid.message"),
+                true);
             resetInactivity();
+        };
+        window.showAssocVisitorErrorKey = function (key, params) {
+            window.showAssocVisitorError(t(key, params));
         };
 
         function renderVisitorCard(d) {
@@ -356,7 +533,7 @@
                 ((d.lastName || "") + " " + (d.firstName || "")).trim() || "-";
             document.getElementById("vAzienda").textContent = d.company || "-";
             document.getElementById("vTessera").textContent = d.badgeNumero || "-";
-            document.getElementById("vRefRichiesto").textContent = d.referenteRichiestoNome || "(non indicato)";
+            document.getElementById("vRefRichiesto").textContent = d.referenteRichiestoNome || t("assoc.card.refNotIndicated");
 
             const rowAss = document.getElementById("rowRefAssegnato");
             const status = document.getElementById("visitorStatus");
@@ -368,22 +545,22 @@
                 document.getElementById("vRefAssegnato").textContent = d.referenteAssegnatoNome || "-";
                 rowAss.classList.remove("hidden");
                 status.className = "visitor-status assigned";
-                status.textContent = "Visita in corso — Referente già associato";
+                status.textContent = t("assoc.card.statusAssigned");
             } else {
                 rowAss.classList.add("hidden");
                 status.className = "visitor-status unassigned";
-                status.textContent = "Visita in attesa di accoglienza — Nessun referente associato";
+                status.textContent = t("assoc.card.statusUnassigned");
             }
 
             // Bottoni dinamici
             actions.innerHTML = "";
             if (isAssigned) {
-                addAction(actions, "ASSOCIA ALTRO REFERENTE", "btn-action-primary", () => startReferentScan());
-                addAction(actions, "FINE VISITA", "btn-action-end", () => endVisit());
+                addAction(actions, t("assoc.card.btnAssocOther"), "btn-action-primary", () => startReferentScan());
+                addAction(actions, t("assoc.card.btnEnd"),       "btn-action-end",     () => endVisit());
             } else {
-                addAction(actions, "ASSOCIA REFERENTE", "btn-action-primary", () => startReferentScan());
+                addAction(actions, t("assoc.card.btnAssoc"), "btn-action-primary", () => startReferentScan());
             }
-            addAction(actions, "ANNULLA", "btn-action-cancel", goHome);
+            addAction(actions, t("assoc.card.btnCancel"), "btn-action-cancel", goHome);
         }
 
         function addAction(container, label, cls, handler) {
@@ -415,16 +592,23 @@
 
         // C# → JS: associazione referente OK
         window.showAssocReferentOk = function (data) {
-            showFeedback("success", "ASSOCIAZIONE EFFETTUATA",
-                "Referente: " + (data?.referentName || ""), false);
+            showFeedback("success",
+                t("assoc.success.referent.title"),
+                t("assoc.success.referent.message", { name: (data && data.referentName) || "" }),
+                false);
             setTimeout(goHome, 3000);
         };
 
         // C# → JS: errore badge referente (polling continua)
         window.showAssocReferentError = function (msg) {
-            showFeedback("error", "Badge non valido",
-                msg || "Il badge letto non e abilitato come referente.", true);
+            showFeedback("error",
+                t("assoc.error.referentInvalid.title"),
+                msg || t("assoc.error.referentInvalid.message"),
+                true);
             resetInactivity();
+        };
+        window.showAssocReferentErrorKey = function (key, params) {
+            window.showAssocReferentError(t(key, params));
         };
 
         /* ===== FINE VISITA ===== */
@@ -437,15 +621,41 @@
             resetInactivity();
         }
 
+        let _evTimer = null;
         window.showAssocEndOk = function () {
-            showFeedback("success", "VISITA TERMINATA",
-                "Il badge resta attivo solo per uscire dai tornelli.", false);
-            setTimeout(goHome, 3000);
+            // Disattiva l'inactivity timer della pagina (lo gestisce il countdown del popup)
+            if (inactivityTimer) { clearTimeout(inactivityTimer); inactivityTimer = null; }
+
+            const seconds = window._successRedirectSeconds || 5;
+            const cdEl = document.getElementById("evCountdown");
+            cdEl.textContent = t("assoc.endVisit.countdown", { seconds: seconds });
+            document.getElementById("endVisitOverlay").classList.remove("hidden");
+
+            let remaining = seconds;
+            _evTimer = setInterval(() => {
+                remaining--;
+                cdEl.textContent = t("assoc.endVisit.countdown", { seconds: remaining });
+                if (remaining <= 0) {
+                    clearInterval(_evTimer);
+                    _evTimer = null;
+                    goHome();
+                }
+            }, 1000);
         };
 
+        document.getElementById("btnEvClose").addEventListener("click", () => {
+            if (_evTimer) { clearInterval(_evTimer); _evTimer = null; }
+            goHome();
+        });
+
         window.showAssocEndError = function (msg) {
-            showFeedback("error", "Errore",
-                msg || "Impossibile terminare la visita. Riprovare.", true);
+            showFeedback("error",
+                t("assoc.error.endVisit.title"),
+                msg || t("assoc.error.endVisit.message"),
+                true);
+        };
+        window.showAssocEndErrorKey = function (key, params) {
+            window.showAssocEndError(t(key, params));
         };
 
         /* ===== FEEDBACK overlay ===== */
@@ -476,6 +686,14 @@
             feedbackOverlay.classList.add("hidden");
         }
         btnFeedbackClose.addEventListener("click", hideFeedback);
+
+        /* ===== Cambio lingua: re-render data + card visitatore se visibile ===== */
+        window.onLanguageChanged = function () {
+            tick(); // aggiorna subito la data nella nuova lingua
+            if (currentVisit && !document.getElementById("cardVisitorData").classList.contains("hidden")) {
+                renderVisitorCard(currentVisit);
+            }
+        };
 
         /* ===== Avvio: parte subito lo scan visitatore ===== */
         window.addEventListener("load", () => {

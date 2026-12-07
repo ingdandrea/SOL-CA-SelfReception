@@ -1,5 +1,7 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Net.Http;
 using System.Net.Http.Headers;
 using System.Text;
@@ -174,7 +176,7 @@ public partial class MainWindow : Window
                 {
                     _logger.LogError(ex, "Errore nel processamento del messaggio JS: {Json}", args.WebMessageAsJson);
                     await Browser.CoreWebView2.ExecuteScriptAsync(
-                        "showError('Errore interno. Riprovare.');");
+                        "showErrorKey && showErrorKey('booking.error.internal');");
                 }
             };
 
@@ -189,9 +191,19 @@ public partial class MainWindow : Window
             var autocompleteLastName = (_settings?.Api?.AutocompleteEnabled_LastName ?? false) ? "true" : "false";
             var autocompleteReferent = (_settings?.Api?.AutocompleteEnabled_Referent ?? true) ? "true" : "false";
 
-            var (privacyText, privacyVersion, privacyError) = LoadPrivacyTerms();
-            var privacyTextJs    = JsonSerializer.Serialize(privacyText);
-            var privacyVersionJs = JsonSerializer.Serialize(privacyVersion);
+            // Localizzazione: carica dizionari + lingua di default
+            var availableLanguages = _settings?.Localization?.AvailableLanguages
+                                     ?? new[] { "IT", "EN", "DE" };
+            var defaultLanguage = (_settings?.Localization?.DefaultLanguage ?? "IT").ToUpperInvariant();
+            var localeMap = LoadLocalizations(availableLanguages);
+            var localeJs               = JsonSerializer.Serialize(localeMap);
+            var availableLanguagesJs   = JsonSerializer.Serialize(availableLanguages);
+            var defaultLanguageJs      = JsonSerializer.Serialize(defaultLanguage);
+
+            // Privacy multi-lingua
+            var (privacyByLang, privacyError) = LoadPrivacyTermsByLang(availableLanguages);
+            var privacyByLangJs  = JsonSerializer.Serialize(privacyByLang,
+                new JsonSerializerOptions { PropertyNamingPolicy = JsonNamingPolicy.CamelCase });
             var privacyErrorJs   = JsonSerializer.Serialize(privacyError);
 
             if (!string.IsNullOrEmpty(privacyError))
@@ -206,8 +218,10 @@ public partial class MainWindow : Window
                 $"window._bookingInactivitySeconds = {inactivitySecs}; " +
                 $"window._autocompleteEnabled_LastName = {autocompleteLastName}; " +
                 $"window._autocompleteEnabled_Referent = {autocompleteReferent}; " +
-                $"window._privacyText = {privacyTextJs}; " +
-                $"window._privacyVersion = {privacyVersionJs}; " +
+                $"window._locale = {localeJs}; " +
+                $"window._availableLanguages = {availableLanguagesJs}; " +
+                $"window._defaultLang = {defaultLanguageJs}; " +
+                $"window._privacyByLang = {privacyByLangJs}; " +
                 $"window._privacyLoadError = {privacyErrorJs}; " +
                 $"window._requiredFields = {requiredFieldsJs};");
 
@@ -411,7 +425,7 @@ public partial class MainWindow : Window
 
                     await Dispatcher.InvokeAsync(async () =>
                         await Browser.CoreWebView2.ExecuteScriptAsync(
-                            "showBadgeError('Tessera non riconosciuta. Verificare che sia una tessera visitatore valida.');"));
+                            "showBadgeErrorKey('booking.badge.error.notRecognized');"));
                     return false;
                 }
             }
@@ -420,10 +434,10 @@ public partial class MainWindow : Window
                 _logger.LogWarning(ex, "Badge scan: servizio non raggiungibile");
                 await Dispatcher.InvokeAsync(async () =>
                     await Browser.CoreWebView2.ExecuteScriptAsync(
-                        "showBadgeError('Servizio temporaneamente non disponibile. Riprovare tra qualche istante.');"));
+                        "showBadgeErrorKey('booking.badge.error.serviceUnavailable');"));
                 return false;
             }
-        }, "showBadgeError('Lettore badge non disponibile. Contattare il supporto tecnico.');");
+        }, "showBadgeErrorKey('booking.badge.error.readerUnavailable');");
     }
 
     private void StartAssocVisitorScan()
@@ -458,7 +472,7 @@ public partial class MainWindow : Window
                     _logger.LogWarning("Assoc visitor: by-badge HTTP {Status}", (int)response.StatusCode);
                     await Dispatcher.InvokeAsync(async () =>
                         await Browser.CoreWebView2.ExecuteScriptAsync(
-                            "showAssocVisitorError('Nessuna richiesta visita aperta per questa tessera.');"));
+                            "showAssocVisitorErrorKey('assoc.error.visitorInvalid.message');"));
                     return false;
                 }
             }
@@ -467,10 +481,10 @@ public partial class MainWindow : Window
                 _logger.LogWarning(ex, "Assoc visitor: servizio non raggiungibile");
                 await Dispatcher.InvokeAsync(async () =>
                     await Browser.CoreWebView2.ExecuteScriptAsync(
-                        "showAssocVisitorError('Servizio temporaneamente non disponibile.');"));
+                        "showAssocVisitorErrorKey('assoc.error.serviceUnavailable');"));
                 return false;
             }
-        }, "showAssocVisitorError('Lettore badge non disponibile. Contattare il supporto tecnico.');");
+        }, "showAssocVisitorErrorKey('assoc.error.readerUnavailable');");
     }
 
     private void StartAssocReferentScan(int visitRequestId)
@@ -518,7 +532,7 @@ public partial class MainWindow : Window
                     _logger.LogWarning("Assoc referent: assign-referent HTTP {Status}", (int)response.StatusCode);
                     await Dispatcher.InvokeAsync(async () =>
                         await Browser.CoreWebView2.ExecuteScriptAsync(
-                            "showAssocReferentError('Badge non valido o non autorizzato come referente.');"));
+                            "showAssocReferentErrorKey('assoc.error.referentInvalid.notAuthorized');"));
                     return false;
                 }
             }
@@ -527,10 +541,10 @@ public partial class MainWindow : Window
                 _logger.LogWarning(ex, "Assoc referent: servizio non raggiungibile");
                 await Dispatcher.InvokeAsync(async () =>
                     await Browser.CoreWebView2.ExecuteScriptAsync(
-                        "showAssocReferentError('Servizio temporaneamente non disponibile.');"));
+                        "showAssocReferentErrorKey('assoc.error.serviceUnavailable');"));
                 return false;
             }
-        }, "showAssocReferentError('Lettore badge non disponibile. Contattare il supporto tecnico.');");
+        }, "showAssocReferentErrorKey('assoc.error.readerUnavailable');");
     }
 
     private async Task HandleAssocEndVisitAsync(int visitRequestId)
@@ -538,7 +552,7 @@ public partial class MainWindow : Window
         if (_httpClient == null || string.IsNullOrWhiteSpace(_settings?.Api?.BaseUrl))
         {
             await Browser.CoreWebView2.ExecuteScriptAsync(
-                "showAssocEndError('Servizio non configurato.');");
+                "showAssocEndErrorKey('assoc.error.endVisit.serviceNotConfigured');");
             return;
         }
 
@@ -554,14 +568,14 @@ public partial class MainWindow : Window
             {
                 _logger.LogWarning("Assoc end visit: HTTP {Status}", (int)response.StatusCode);
                 await Browser.CoreWebView2.ExecuteScriptAsync(
-                    "showAssocEndError('Impossibile terminare la visita.');");
+                    "showAssocEndErrorKey('assoc.error.endVisit.httpFailed');");
             }
         }
         catch (Exception ex)
         {
             _logger.LogError(ex, "Errore fine visita VisitRequestId={Id}", visitRequestId);
             await Browser.CoreWebView2.ExecuteScriptAsync(
-                "showAssocEndError('Errore di rete. Riprovare.');");
+                "showAssocEndErrorKey('assoc.error.endVisit.network');");
         }
     }
 
@@ -651,7 +665,7 @@ public partial class MainWindow : Window
         {
             _logger.LogWarning("Email non valida: {Email}", data.Email);
             await Browser.CoreWebView2.ExecuteScriptAsync(
-                "showError('Indirizzo e-mail non valido. Verificare e riprovare.');");
+                "showErrorKey('booking.error.invalidEmail');");
             return;
         }
 
@@ -659,7 +673,7 @@ public partial class MainWindow : Window
         {
             _logger.LogWarning("API non configurata, registrazione ignorata.");
             await Browser.CoreWebView2.ExecuteScriptAsync(
-                "showError('Servizio non configurato. Contattare il supporto tecnico.');");
+                "showErrorKey('booking.error.serviceNotConfigured');");
             return;
         }
 
@@ -708,14 +722,14 @@ public partial class MainWindow : Window
             {
                 _logger.LogError("API errore {StatusCode}: {Body}", response.StatusCode, responseBody);
                 await Browser.CoreWebView2.ExecuteScriptAsync(
-                    $"showError('Errore durante l\\'invio della richiesta (HTTP {(int)response.StatusCode}).');");
+                    $"showErrorKey('booking.error.httpError', {{ code: {(int)response.StatusCode} }});");
             }
         }
         catch (Exception ex)
         {
             _logger.LogError(ex, "Eccezione durante la chiamata API");
             await Browser.CoreWebView2.ExecuteScriptAsync(
-                "showError('Impossibile contattare il server. Verificare la connessione.');");
+                "showErrorKey('booking.error.serverUnreachable');");
         }
     }
 
@@ -746,32 +760,120 @@ public partial class MainWindow : Window
         _httpClient = null;
     }
 
-    private (string Text, string Version, string Error) LoadPrivacyTerms()
+    /// <summary>
+    /// Carica i file privacy multi-lingua secondo il pattern:
+    ///   {nome}__ver_{yyyy}_{MM}_{dd}_{XX}.html  (XX = IT, EN, DE)
+    /// Tutte le lingue disponibili devono essere presenti e devono avere
+    /// la stessa version (data) per garantire coerenza legale.
+    /// </summary>
+    private (Dictionary<string, PrivacyEntry> ByLang, string Error)
+        LoadPrivacyTermsByLang(string[] availableLanguages)
     {
+        var result = new Dictionary<string, PrivacyEntry>(StringComparer.OrdinalIgnoreCase);
         try
         {
             var folder = Path.Combine(AppContext.BaseDirectory, "HTML", "Privacy");
-            if (!Directory.Exists(folder)) return (string.Empty, string.Empty, string.Empty);
+            if (!Directory.Exists(folder)) return (result, string.Empty);
 
-            var files = Directory.GetFiles(folder, "*.txt");
+            var files = Directory.GetFiles(folder, "*.html");
+            if (files.Length == 0) return (result, string.Empty);
 
-            if (files.Length > 1)
-                return (string.Empty, string.Empty, $"Configurazione non valida.");
+            // Pattern: ..__ver_YYYY_MM_DD_XX.txt
+            // NB: il regex confronta il nome SENZA estensione (Path.GetFileNameWithoutExtension).
+            var rx = new Regex(@"__ver_(?<v>\d{4}_\d{2}_\d{2})_(?<lang>[A-Za-z]{2})$",
+                               RegexOptions.IgnoreCase);
 
-            if (files.Length == 0) return (string.Empty, string.Empty, string.Empty);
+            foreach (var f in files)
+            {
+                var name = Path.GetFileNameWithoutExtension(f);
+                var m = rx.Match(name);
+                if (!m.Success)
+                {
+                    _logger.LogWarning("Privacy: file con formato non valido ignorato: {File}", Path.GetFileName(f));
+                    continue;
+                }
 
-            var fileName = Path.GetFileNameWithoutExtension(files[0]);
-            var vIdx = fileName.IndexOf("__ver_", StringComparison.OrdinalIgnoreCase);
-            var version = vIdx >= 0 ? fileName[(vIdx + 6)..] : fileName;
+                var lang = m.Groups["lang"].Value.ToUpperInvariant();
+                if (Array.IndexOf(availableLanguages, lang) < 0)
+                {
+                    _logger.LogWarning("Privacy: lingua {Lang} non in AvailableLanguages, file ignorato: {File}",
+                                       lang, Path.GetFileName(f));
+                    continue;
+                }
 
-            var text = File.ReadAllText(files[0], Encoding.UTF8);
-            return (text, version, string.Empty);
+                var version = m.Groups["v"].Value;
+                var text = File.ReadAllText(f, Encoding.UTF8);
+                result[lang] = new PrivacyEntry { Text = text, Version = version };
+            }
+
+            // Verifica che tutte le lingue siano presenti
+            var missing = availableLanguages.Where(l => !result.ContainsKey(l)).ToArray();
+            if (missing.Length > 0)
+            {
+                return (result,
+                    $"Privacy: file mancanti per le lingue: {string.Join(", ", missing)}. " +
+                    $"Atteso il pattern *__ver_YYYY_MM_DD_XX.html per ogni lingua.");
+            }
+
+            // Verifica che tutte abbiano la stessa version (data)
+            var versions = result.Values.Select(v => v.Version).Distinct().ToArray();
+            if (versions.Length > 1)
+            {
+                return (result,
+                    $"Privacy: versioni divergenti tra le lingue ({string.Join(", ", versions)}). " +
+                    $"Tutte le lingue devono avere la stessa data nel nome file.");
+            }
+
+            return (result, string.Empty);
         }
         catch (Exception ex)
         {
-            return (string.Empty, string.Empty,
+            return (result,
                 $"Errore durante il caricamento dell'informativa privacy: {ex.Message}");
         }
+    }
+
+    /// <summary>
+    /// Carica i dizionari di traduzione da HTML/locale/{lang}.json (es. it.json, en.json, de.json).
+    /// Le chiavi sono codice lingua maiuscolo (IT/EN/DE).
+    /// </summary>
+    private Dictionary<string, Dictionary<string, string>> LoadLocalizations(string[] availableLanguages)
+    {
+        var result = new Dictionary<string, Dictionary<string, string>>(StringComparer.OrdinalIgnoreCase);
+        var folder = Path.Combine(AppContext.BaseDirectory, "HTML", "locale");
+        if (!Directory.Exists(folder))
+        {
+            _logger.LogWarning("Locale: cartella non trovata: {Folder}", folder);
+            return result;
+        }
+
+        foreach (var lang in availableLanguages)
+        {
+            var path = Path.Combine(folder, lang.ToLowerInvariant() + ".json");
+            if (!File.Exists(path))
+            {
+                _logger.LogWarning("Locale: file mancante per lingua {Lang}: {Path}", lang, path);
+                continue;
+            }
+            try
+            {
+                var json = File.ReadAllText(path, Encoding.UTF8);
+                var dict = JsonSerializer.Deserialize<Dictionary<string, string>>(json,
+                    new JsonSerializerOptions { ReadCommentHandling = JsonCommentHandling.Skip });
+                if (dict != null) result[lang.ToUpperInvariant()] = dict;
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Locale: errore parsing {Path}", path);
+            }
+        }
+        return result;
+    }
+
+    private sealed class PrivacyEntry
+    {
+        public string Text    { get; set; } = string.Empty;
+        public string Version { get; set; } = string.Empty;
     }
 
     private string BuildSlideshowScript()
@@ -826,10 +928,17 @@ public partial class MainWindow : Window
         public int SuccessRedirectSeconds { get; set; } = 5;
         public int BookingInactivitySeconds { get; set; } = 60;
         public string[]? RequiredFields { get; set; }
+        public LocalizationSettings? Localization { get; set; }
         public SlideshowSettings? Slideshow { get; set; }
         public RelaySettings? Relay { get; set; }
         public ReaderSettings? Reader { get; set; }
         public ApiSettings? Api { get; set; }
+    }
+
+    private sealed class LocalizationSettings
+    {
+        public string DefaultLanguage { get; set; } = "IT";
+        public string[]? AvailableLanguages { get; set; }
     }
 
     private sealed class SlideshowSettings

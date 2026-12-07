@@ -3,8 +3,9 @@
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
-    <title>Totem - Home</title>
+    <title data-loc="home.title">Totem - Home</title>
     <link rel="stylesheet" href="common.css">
+    <script src="locale/locale.js"></script>
 
     <style>
         /* ===== STILI SPECIFICI HOME ===== */
@@ -57,8 +58,11 @@
     <header>
         <div class="header-grid">
             <div class="header-left">
-                Benvenuto<br>
-                <span>Seleziona un'operazione</span>
+                <div class="lang-selector lang-selector-lg">
+                    <button data-lang="IT">IT</button>
+                    <button data-lang="EN">EN</button>
+                    <button data-lang="DE">DE</button>
+                </div>
             </div>
 
             <div class="header-center">
@@ -74,14 +78,14 @@
 
     <main>
         <div class="hero">
-            <div class="hint" id="hint">Caricamento...</div>
+            <div class="hint" id="hint" data-loc="home.slideshow.loading">Caricamento...</div>
             <img id="heroImg" alt="Slideshow" style="display:none;">
         </div>
     </main>
 
     <footer>
-        <button class="btn-primary" id="btnNew">Richiesta Visita</button>
-        <button class="btn-secondary" id="btnAssocReferente">Associa referente</button>
+        <button class="btn-primary" id="btnNew" data-loc="home.btnNew">Richiesta Visita</button>
+        <button class="btn-secondary" id="btnAssocReferente" data-loc="home.btnAssocReferente">Associa referente</button>
     </footer>
 
     <script>
@@ -94,7 +98,7 @@
             document.getElementById("time").textContent = `${hh}:${mm}:${ss}`;
 
             const options = { weekday: "long", day: "2-digit", month: "long", year: "numeric" };
-            let dateStr = d.toLocaleDateString("it-IT", options);
+            let dateStr = d.toLocaleDateString(window.localeBcp47 ? window.localeBcp47() : "it-IT", options);
             dateStr = dateStr.charAt(0).toUpperCase() + dateStr.slice(1);
             document.getElementById("date").textContent = dateStr;
         }
@@ -120,7 +124,7 @@
             const hint = document.getElementById("hint");
 
             if (!Array.isArray(imgs) || imgs.length === 0) {
-                hint.textContent = "Nessuna immagine disponibile";
+                hint.textContent = t("home.slideshow.empty");
                 hint.style.display = "block";
                 img.style.display = "none";
                 return;
@@ -160,18 +164,18 @@
     <div id="privacyOverlay" class="privacy-overlay hidden">
         <div class="privacy-dialog">
             <div class="privacy-hdr">
-                <h2 id="privacyTitle">Prima di procedere è necessario leggere e accettare l'informativa sul trattamento dei dati personali (Privacy Policy)</h2>
+                <h2 id="privacyTitle" data-loc="home.privacy.title">Prima di procedere è necessario leggere e accettare l'informativa sul trattamento dei dati personali (Privacy Policy)</h2>
             </div>
 
             <div class="privacy-body" id="privacyBody">
-                <pre class="privacy-text" id="privacyText"></pre>
+                <div class="privacy-html" id="privacyText"></div>
                 <div class="privacy-accept-wrap">
-                    <button class="btn-primary hidden" id="btnPrivacyAccept">Accetta e prosegui</button>
+                    <button class="btn-primary hidden" id="btnPrivacyAccept" data-loc="home.privacy.btnAccept">Accetta e prosegui</button>
                 </div>
             </div>
 
             <div class="privacy-ftr">
-                <button class="btn-privacy-cancel" id="btnPrivacyCancel">Annulla</button>
+                <button class="btn-privacy-cancel" id="btnPrivacyCancel" data-loc="home.privacy.btnCancel">Annulla</button>
             </div>
 
             <!-- Freccia scroll hint: position:absolute rispetto a .privacy-dialog -->
@@ -199,18 +203,14 @@
             const hasError = !!window._privacyLoadError || !window._privacyText;
 
             if (hasError) {
-                document.getElementById("privacyTitle").textContent =
-                    "Errore di configurazione";
+                document.getElementById("privacyTitle").textContent = t("home.privacy.errorTitle");
                 document.getElementById("privacyText").textContent =
-                    window._privacyLoadError ||
-                    "Nessuna informativa sulla privacy trovata nella cartella HTML/Privacy.\n" +
-                    "Contattare il supporto tecnico.";
+                    window._privacyLoadError || t("home.privacy.errorMessage");
                 _privacyAccept.classList.add("hidden");
                 setScrollHint(false);
             } else {
-                document.getElementById("privacyTitle").textContent =
-                    "Prima di procedere è necessario leggere e accettare l'informativa sul trattamento dei dati personali (Privacy Policy)";
-                document.getElementById("privacyText").textContent = window._privacyText;
+                document.getElementById("privacyTitle").textContent = t("home.privacy.title");
+                document.getElementById("privacyText").innerHTML = window._privacyText;
                 _privacyAccept.classList.add("hidden");
             }
 
@@ -245,6 +245,18 @@
         document.getElementById("btnPrivacyCancel").addEventListener("click", () => {
             document.getElementById("privacyOverlay").classList.add("hidden");
         });
+
+        /* ===== Cambio lingua: aggiorna testo privacy se overlay aperto + data ===== */
+        window.onLanguageChanged = function () {
+            tick(); // aggiorna subito la data nella nuova lingua
+            const overlay = document.getElementById("privacyOverlay");
+            if (!overlay.classList.contains("hidden")) {
+                // re-render del testo privacy con la nuova lingua
+                const hasError = !!window._privacyLoadError || !window._privacyText;
+                if (!hasError)
+                    document.getElementById("privacyText").innerHTML = window._privacyText;
+            }
+        };
 
     </script>
 

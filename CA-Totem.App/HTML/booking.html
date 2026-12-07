@@ -3,8 +3,9 @@
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
-    <title>Totem - Registrazione Visitatore</title>
+    <title data-loc="booking.title">Totem - Registrazione Visitatore</title>
     <link rel="stylesheet" href="common.css">
+    <script src="locale/locale.js"></script>
 
     <style>
         /* ===== STILI SPECIFICI REGISTRAZIONE ===== */
@@ -50,7 +51,7 @@
             display: grid;
             grid-template-columns: 1fr 1fr;
             gap: 30px;
-            padding: 30px;
+            padding: 27px 30px;
             overflow: hidden;
         }
 
@@ -67,14 +68,14 @@
             font-weight: 700;
             color: var(--accent);
             line-height: 1.3;
+            padding: 0 100px; /* simmetrico per restare centrato; sx serve a stare lontano dal btn-back fixed */
         }
 
         /* Card e Form */
         .card {
             background: var(--card);
             border-radius: var(--radius);
-            padding: 30px;
-            box-shadow: 0 8px 18px rgba(0,0,0,.08);
+            padding: 25px;
             flex: 1;
             overflow: auto;
         }
@@ -89,7 +90,7 @@
             display: flex;
             flex-direction: column;
             gap: 5px;
-            padding-top: 10px;
+            padding-top: 4px;
         }
 
             .field.third {
@@ -113,14 +114,14 @@
         input, textarea {
             height: var(--input-h);
             font-size: var(--font);
-            padding: 10px 14px;
+            padding: 6px 12px;
             border-radius: 14px;
             border: 2px solid var(--border);
             outline: none;
         }
 
         textarea {
-            height: 100px;
+            height: 70px;
             resize: none;
         }
 
@@ -409,6 +410,41 @@
             box-shadow: 0 20px 50px rgba(0,0,0,.3);
         }
 
+        /* Variante grande per il popup di conferma registrazione */
+        .success-panel-lg {
+            max-width: 980px;
+            padding: 60px 70px;
+            gap: 28px;
+        }
+
+            .success-panel-lg .success-icon {
+                width: 110px;
+                height: 110px;
+            }
+
+                .success-panel-lg .success-icon svg {
+                    width: 64px;
+                    height: 64px;
+                }
+
+            .success-panel-lg .success-title {
+                font-size: 36px;
+            }
+
+            .success-panel-lg .success-message {
+                font-size: 24px;
+                line-height: 1.45;
+                max-width: 880px;
+            }
+
+                .success-panel-lg .success-message p {
+                    margin: 0 0 14px;
+                }
+
+                .success-panel-lg .success-message p:last-child {
+                    margin-bottom: 0;
+                }
+
         .success-icon {
             width: 80px;
             height: 80px;
@@ -436,6 +472,41 @@
             color: var(--text);
             line-height: 1.4;
         }
+
+        .success-footer {
+            margin-top: 16px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 24px;
+            width: 100%;
+            border-top: 2px solid #e5e7eb;
+            padding-top: 22px;
+        }
+
+        .success-countdown {
+            font-size: 18px;
+            color: var(--muted);
+            font-weight: 600;
+            text-align: left;
+        }
+
+        .btn-success-close {
+            background: var(--accent);
+            color: #fff;
+            border: none;
+            min-width: 160px;
+            height: 60px;
+            font-size: 22px;
+            font-weight: 800;
+            padding: 0 28px;
+            border-radius: 14px;
+            cursor: pointer;
+        }
+
+            .btn-success-close:active {
+                transform: scale(.98);
+            }
 
         /* Autocomplete cognome */
         .suggestions-dropdown {
@@ -587,7 +658,7 @@
 <body>
 
     <!-- Bottone Indietro -->
-    <button class="btn-back" id="btnBack" title="Torna alla home">
+    <button class="btn-back" id="btnBack" data-loc-title="booking.btnBack.title" title="Torna alla home">
         <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">
             <path d="M15.41 7.41L14 6l-6 6 6 6 1.41-1.41L10.83 12z" />
         </svg>
@@ -595,7 +666,7 @@
 
     <header>
         <div class="header-grid">
-            <div class="header-left">
+            <div class="header-left" data-loc-html="booking.header.title">
                 Registrazione<br>
                 Visitatore
             </div>
@@ -614,50 +685,50 @@
     <main>
         <!-- COLONNA SINISTRA: Form -->
         <div class="column">
-            <div class="column-title">
+            <div class="column-title" data-loc-html="booking.column.formTitle">
                 Compila i campi ed allega scansione documento
             </div>
 
             <div class="card">
                 <div class="form-grid">
                     <div class="field half">
-                        <label>Cognome</label>
+                        <label data-loc="booking.label.cognome">Cognome</label>
                         <input id="cognome" type="text" autocomplete="off">
                     </div>
 
                     <div class="field half">
-                        <label>Nome</label>
+                        <label data-loc="booking.label.nome">Nome</label>
                         <input id="nome" type="text">
                     </div>
 
                     <div class="field full">
-                        <label>E-mail</label>
+                        <label data-loc="booking.label.email">E-mail</label>
                         <input id="email" type="email">
                     </div>
 
                     <div class="field half">
-                        <label>Azienda di appartenenza</label>
+                        <label data-loc="booking.label.azienda">Azienda di appartenenza</label>
                         <input id="azienda" type="text">
                     </div>
 
                     <div class="field half" style="position:relative;">
-                        <label>Referente</label>
-                        <input id="referente" type="text" autocomplete="off">
+                        <label data-loc="booking.label.referente">Referente</label>
+                        <input id="referente" type="text" autocomplete="off" data-loc-attr="placeholder:booking.placeholder.referente">
                         <input id="idReferente" type="hidden" value="">
                         <div id="referenteSuggestions" class="suggestions-dropdown hidden"></div>
                     </div>
 
                     <div class="field full">
-                        <label>Note</label>
+                        <label data-loc="booking.label.note">Note</label>
                         <textarea id="note"></textarea>
                     </div>
 
                     <div class="field full">
-                        <label>Tessera visitatore</label>
+                        <label data-loc="booking.label.tessera">Tessera visitatore</label>
                         <div class="badge-field-row">
                             <button type="button" class="btn-badge-scan" id="btnReadBadge">
                                 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24" fill="currentColor"><path d="M20 4H4c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V6c0-1.1-.9-2-2-2zm0 14H4V6h16v12zM6 10h2v4H6zm3-2h2v8H9zm3 4h2v4h-2zm3-3h2v7h-2z"/></svg>
-                                <span>Leggi tessera</span>
+                                <span data-loc="booking.btnReadBadge">Leggi tessera</span>
                             </button>
                             <input id="badgeNumero" type="text" readonly disabled placeholder="">
                             <button type="button" class="btn-badge-clear hidden" id="btnClearBadge">&times;</button>
@@ -669,29 +740,29 @@
                 <!-- Badge accettazione privacy -->
                 <div class="privacy-badge">
                     <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9 16.17L4.83 12l-1.42 1.41L9 19 21 7l-1.41-1.41L9 16.17z"/></svg>
-                    <span>Termini privacy accettati: rif <strong id="privacyVersionBadge"></strong></span>
-                    <button class="btn-view" id="btnViewPrivacy">vedi</button>
+                    <span><span data-loc="booking.privacyBadge.text">Termini privacy accettati: rif</span> <strong id="privacyVersionBadge"></strong></span>
+                    <button class="btn-view" id="btnViewPrivacy" data-loc="booking.privacyBadge.btnView">vedi</button>
                 </div>
             </div>
         </div>
 
         <!-- COLONNA DESTRA: Scansione -->
         <div class="column">
-            <div class="column-title" id="scanTitle">
+            <div class="column-title" id="scanTitle" data-loc-html="booking.scan.titleEmpty">
                 Posiziona il documento sulla piattaforma di scansione<br>
                 e premi il tasto <b>"Effettua scansione"</b>
             </div>
 
             <div class="card preview-card">
                 <div class="preview">
-                    <div class="hint" id="hint">Nessuna scansione effettuata</div>
+                    <div class="hint" id="hint" data-loc="booking.scan.hintEmpty">Nessuna scansione effettuata</div>
                     <img id="previewImg" alt="">
                 </div>
             </div>
 
             <div class="scan-actions">
-                <button class="btn-scan" id="btnScan"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><line x1="12" y1="5" x2="12" y2="19" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"/><line x1="5" y1="12" x2="19" y2="12" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"/></svg><span>Effettua scansione</span></button>
-                <button class="btn-delete-scan hidden" id="btnDeleteScan"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><line x1="6" y1="6" x2="18" y2="18" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"/><line x1="18" y1="6" x2="6" y2="18" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"/></svg><span>Cancella immagine</span></button>
+                <button class="btn-scan" id="btnScan"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><line x1="12" y1="5" x2="12" y2="19" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"/><line x1="5" y1="12" x2="19" y2="12" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"/></svg><span data-loc="booking.btnScan">Effettua scansione</span></button>
+                <button class="btn-delete-scan hidden" id="btnDeleteScan"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><line x1="6" y1="6" x2="18" y2="18" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"/><line x1="18" y1="6" x2="6" y2="18" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"/></svg><span data-loc="booking.btnDeleteScan">Cancella immagine</span></button>
             </div>
         </div>
     </main>
@@ -705,8 +776,8 @@
             </div>
 
             <div class="camera-actions">
-                <button id="btnShot" class="btn-cam primary"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 15.2a3.2 3.2 0 100-6.4 3.2 3.2 0 000 6.4z"/><path d="M9 2L7.17 4H4a2 2 0 00-2 2v12a2 2 0 002 2h16a2 2 0 002-2V6a2 2 0 00-2-2h-3.17L15 2H9zm3 15a5 5 0 110-10 5 5 0 010 10z"/></svg>Scatta</button>
-                <button id="btnCloseCam" class="btn-cam secondary"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><line x1="6" y1="6" x2="18" y2="18" stroke="#fff" stroke-width="2.5" stroke-linecap="round"/><line x1="18" y1="6" x2="6" y2="18" stroke="#fff" stroke-width="2.5" stroke-linecap="round"/></svg>Annulla</button>
+                <button id="btnShot" class="btn-cam primary"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 15.2a3.2 3.2 0 100-6.4 3.2 3.2 0 000 6.4z"/><path d="M9 2L7.17 4H4a2 2 0 00-2 2v12a2 2 0 002 2h16a2 2 0 002-2V6a2 2 0 00-2-2h-3.17L15 2H9zm3 15a5 5 0 110-10 5 5 0 010 10z"/></svg><span data-loc="booking.cam.btnShot">Scatta</span></button>
+                <button id="btnCloseCam" class="btn-cam secondary"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><line x1="6" y1="6" x2="18" y2="18" stroke="#fff" stroke-width="2.5" stroke-linecap="round"/><line x1="18" y1="6" x2="6" y2="18" stroke="#fff" stroke-width="2.5" stroke-linecap="round"/></svg><span data-loc="booking.cam.btnCancel">Annulla</span></button>
             </div>
 
             <canvas id="canvas" style="display:none;"></canvas>
@@ -719,20 +790,27 @@
             <div class="error-icon">
                 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm1 15h-2v-2h2v2zm0-4h-2V7h2v6z"/></svg>
             </div>
-            <div class="error-title">Attenzione</div>
+            <div class="error-title" data-loc="common.error.title">Attenzione</div>
             <div class="error-message" id="errorMessage"></div>
-            <button class="btn-error-close" id="btnErrorClose">Chiudi</button>
+            <button class="btn-error-close" id="btnErrorClose" data-loc="common.btn.close">Chiudi</button>
         </div>
     </div>
 
     <!-- ===== Overlay Successo ===== -->
     <div id="successOverlay" class="success-overlay hidden">
-        <div class="success-panel">
+        <div class="success-panel success-panel-lg">
             <div class="success-icon">
                 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M9 16.17L4.83 12l-1.42 1.41L9 19 21 7l-1.41-1.41L9 16.17z"/></svg>
             </div>
-            <div class="success-title">Richiesta inviata!</div>
-            <div class="success-message">Tra <span id="successCountdown"></span> secondi sarà possibile effettuare una nuova richiesta.</div>
+            <div class="success-title" data-loc="booking.success.title">Richiesta inviata!</div>
+            <div class="success-message">
+                <p data-loc="booking.success.message1">La tua richiesta è stata registrata ed il tuo referente è stato avvisato.</p>
+                <p data-loc="booking.success.message2">Per procedere con la visita attendi che il referente accompagnatore si presenti in reception per accoglierti.</p>
+            </div>
+            <div class="success-footer">
+                <div class="success-countdown" id="successCountdown"></div>
+                <button class="btn-success-close" id="btnSuccessClose" data-loc="booking.success.btnClose">Chiudi</button>
+            </div>
         </div>
     </div>
 
@@ -750,30 +828,30 @@
                     <path class="badge-wave badge-wave-3" d="M84 46 C96 30, 96 62, 84 46" stroke="var(--accent)" stroke-width="3" fill="none" stroke-linecap="round"/>
                 </svg>
             </div>
-            <div class="badge-title">In attesa della tessera...</div>
-            <div class="badge-instructions">Scegli una tessera tra quelle disponibili<br>ed avvicinala al lettore</div>
-            <button class="btn-badge-cancel" id="btnBadgeCancel">Annulla</button>
+            <div class="badge-title" data-loc="booking.badge.title">In attesa della tessera...</div>
+            <div class="badge-instructions" data-loc-html="booking.badge.instructions">Scegli una tessera tra quelle disponibili<br>ed avvicinala al lettore</div>
+            <button class="btn-badge-cancel" id="btnBadgeCancel" data-loc="booking.badge.btnCancel">Annulla</button>
         </div>
     </div>
 
     <!-- FOOTER -->
     <footer>
-        <button class="btn-primary" id="btnSend">CONCLUDI - INVIA RICHIESTA <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="36" height="36" fill="#fff" style="vertical-align:middle;margin-left:14px;position:relative;top:-3px;"><path d="M2.01 21L23 12 2.01 3 2 10l15 2-15 2z"/></svg></button>
+        <button class="btn-primary" id="btnSend"><span data-loc="booking.btnSend">CONCLUDI - INVIA RICHIESTA</span> <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="36" height="36" fill="#fff" style="vertical-align:middle;margin-left:14px;position:relative;top:-3px;"><path d="M2.01 21L23 12 2.01 3 2 10l15 2-15 2z"/></svg></button>
     </footer>
 
     <!-- ===== Overlay Privacy (sola lettura) ===== -->
     <div id="privacyOverlay" class="privacy-overlay hidden">
         <div class="privacy-dialog">
             <div class="privacy-hdr">
-                <h2>Informativa sulla privacy — termini accettati prima dell'accesso</h2>
+                <h2 data-loc="booking.privacyOverlay.title">Informativa sulla privacy — termini accettati prima dell'accesso</h2>
             </div>
 
             <div class="privacy-body" id="privacyBody">
-                <pre class="privacy-text" id="privacyText"></pre>
+                <div class="privacy-html" id="privacyText"></div>
             </div>
 
             <div class="privacy-ftr">
-                <button class="btn-primary" id="btnPrivacyClose">Chiudi</button>
+                <button class="btn-primary" id="btnPrivacyClose" data-loc="booking.privacyOverlay.btnClose">Chiudi</button>
             </div>
 
             <!-- Freccia scroll hint -->
@@ -808,8 +886,8 @@
         const _bookingScrollHint  = document.getElementById("scrollHintArrow");
 
         document.getElementById("btnViewPrivacy").addEventListener("click", () => {
-            document.getElementById("privacyText").textContent =
-                window._privacyText || "(Testo non disponibile)";
+            document.getElementById("privacyText").innerHTML =
+                window._privacyText || t("booking.privacyOverlay.fallback");
             document.getElementById("privacyOverlay").classList.remove("hidden");
             _bookingPrivacyBody.scrollTop = 0;
 
@@ -852,14 +930,16 @@
         const iconPlus = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><line x1="12" y1="5" x2="12" y2="19" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"/><line x1="5" y1="12" x2="19" y2="12" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"/></svg>';
         const iconPen = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M3 17.25V21h3.75L17.81 9.94l-3.75-3.75L3 17.25zM20.71 7.04a1 1 0 000-1.41l-2.34-2.34a1 1 0 00-1.41 0l-1.83 1.83 3.75 3.75 1.83-1.83z"/></svg>';
 
+        let _hasImage = false;
         function setHasImage(has) {
+            _hasImage = has;
             btnScan.innerHTML = has
-                ? iconPen + '<span>Ripeti scansione</span>'
-                : iconPlus + '<span>Effettua scansione</span>';
+                ? iconPen  + '<span>' + t("booking.btnScanRepeat") + '</span>'
+                : iconPlus + '<span>' + t("booking.btnScan")       + '</span>';
             btnDeleteScan.classList.toggle("hidden", !has);
             scanTitle.innerHTML = has
-                ? 'E\' possibile sostituire l\'immagine acquisita<br>premendo il tasto <b>"Ripeti scansione"</b>'
-                : 'Posiziona il documento sulla piattaforma di scansione<br>e premi il tasto <b>"Effettua scansione"</b>';
+                ? t("booking.scan.titleHasImage")
+                : t("booking.scan.titleEmpty");
         }
 
         btnScan.addEventListener("click", async () => {
@@ -919,7 +999,7 @@
                         video.classList.add("ready");
                     }, { once: true });
                 } catch (e) {
-                    alert("Errore accesso webcam: " + (e?.message || e));
+                    alert(t("booking.cam.error") + (e?.message || e));
                     closeCameraOverlay();
                 }
             } else {
@@ -965,19 +1045,23 @@
 
         // ===== DISABLE / ENABLE FORM =====
         const btnSend = document.getElementById("btnSend");
-        const btnSendOriginalHTML = btnSend.innerHTML;
-        const btnSendLoadingHTML = 'IN ATTESA... <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="36" height="36" fill="#fff" style="vertical-align:middle;margin-left:14px;position:relative;top:-3px;"><path d="M6 2v6l2 2-2 2v6h12v-6l-2-2 2-2V2H6zm10 14.5V20H8v-3.5l4-4 4 4zm-4-5l-4-4V4h8v3.5l-4 4z"/></svg>';
+        const SVG_SEND   = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="36" height="36" fill="#fff" style="vertical-align:middle;margin-left:14px;position:relative;top:-3px;"><path d="M2.01 21L23 12 2.01 3 2 10l15 2-15 2z"/></svg>';
+        const SVG_WAIT   = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="36" height="36" fill="#fff" style="vertical-align:middle;margin-left:14px;position:relative;top:-3px;"><path d="M6 2v6l2 2-2 2v6h12v-6l-2-2 2-2V2H6zm10 14.5V20H8v-3.5l4-4 4 4zm-4-5l-4-4V4h8v3.5l-4 4z"/></svg>';
 
-        //let disableTimer = null;
+        function buildSendButtonHTML(loading) {
+            return loading
+                ? '<span>' + t("booking.btnSendLoading") + '</span> ' + SVG_WAIT
+                : '<span data-loc="booking.btnSend">' + t("booking.btnSend") + '</span> ' + SVG_SEND;
+        }
 
         function disableForm() {
-            btnSend.innerHTML = btnSendLoadingHTML;
+            btnSend.innerHTML = buildSendButtonHTML(true);
             document.querySelectorAll("input, textarea, button:not(.kb-key)").forEach(el => el.disabled = true);
         }
 
         function enableForm() {
             document.querySelectorAll("input, textarea, button:not(.kb-key)").forEach(el => el.disabled = false);
-            btnSend.innerHTML = btnSendOriginalHTML;
+            btnSend.innerHTML = buildSendButtonHTML(false);
         }
 
         // ===== POPUP ERRORE =====
@@ -989,26 +1073,39 @@
             errorMessage.textContent = msg;
             errorOverlay.classList.remove("hidden");
         }
+        window.showError = showError;
+        window.showErrorKey = function (key, params) { showError(t(key, params)); };
 
         // ===== POPUP SUCCESSO (chiamata dal C# dopo risposta API) =====
+        let _successTimer = null;
         function showSuccess() {
+            // Riabilita il form (in particolare btnSuccessClose, che disableForm aveva disattivato
+            // al click di btnSend). Senza questa, il bottone "Chiudi" del popup resta disabled
+            // e il click non triggera il redirect anticipato.
+            enableForm();
             pauseInactivityTimer(); // il countdown di successo gestisce già il redirect
             const seconds = window._successRedirectSeconds || 5;
-            const countdownEl = document.getElementById("successCountdown");
-            countdownEl.textContent = seconds;
+            const cdEl = document.getElementById("successCountdown");
+            cdEl.textContent = t("booking.success.countdown", { seconds: seconds });
             document.getElementById("successOverlay").classList.remove("hidden");
 
             let remaining = seconds;
-            const timer = setInterval(() => {
+            _successTimer = setInterval(() => {
                 remaining--;
-                countdownEl.textContent = remaining;
+                cdEl.textContent = t("booking.success.countdown", { seconds: remaining });
                 if (remaining <= 0) {
-                    clearInterval(timer);
+                    clearInterval(_successTimer);
+                    _successTimer = null;
                     location.href = "index.html";
                 }
             }, 1000);
         }
         window.showSuccess = showSuccess;
+
+        document.getElementById("btnSuccessClose").addEventListener("click", () => {
+            if (_successTimer) { clearInterval(_successTimer); _successTimer = null; }
+            location.href = "index.html";
+        });
 
         document.getElementById("btnErrorClose").addEventListener("click", () => {
             errorOverlay.classList.add("hidden");
@@ -1074,7 +1171,7 @@
             // Titolo
             const titleEl = document.createElement("div");
             titleEl.className = "suggestions-title";
-            titleEl.textContent = "Recupera i dati da una precedente visita";
+            titleEl.textContent = t("booking.suggestions.title");
             suggestionsDiv.appendChild(titleEl);
 
             items.forEach(item => {
@@ -1102,7 +1199,7 @@
         // ===== AUTOCOMPLETE REFERENTE =====
         const referenteInput = document.getElementById("referente");
         if (window._autocompleteEnabled_Referent) {
-            referenteInput.placeholder = "Cerca per cognome o nome...";
+            referenteInput.placeholder = t("booking.placeholder.referente");
         }
         const idReferenteInput = document.getElementById("idReferente");
         const referenteSuggestionsDiv = document.getElementById("referenteSuggestions");
@@ -1201,6 +1298,7 @@
             // Overlay badge resta aperto, polling continua
         }
         window.showBadgeError = showBadgeError;
+        window.showBadgeErrorKey = function (key, params) { showBadgeError(t(key, params)); };
 
         document.getElementById("btnClearBadge").addEventListener("click", () => {
             document.getElementById("badgeNumero").value = "";
@@ -1212,6 +1310,11 @@
 
         // ===== INVIO RICHIESTA =====
         document.getElementById("btnSend").addEventListener("click", () => {
+            // termsVersion = "<data>_<lang>" (es. "2026_02_28_IT") per tracciare quale testo è stato accettato
+            const baseVersion = window._privacyVersion || "";
+            const lang        = (window._lang || "IT").toUpperCase();
+            const termsVersion = baseVersion ? (baseVersion + "_" + lang) : "";
+
             const formData = {
                 nome: document.getElementById("nome").value.trim(),
                 cognome: document.getElementById("cognome").value.trim(),
@@ -1221,7 +1324,7 @@
                 idPoolTitoloVisitatore: parseInt(document.getElementById("idPoolTitoloVisitatore").value) || null,
                 note: document.getElementById("note").value.trim(),
                 immagine: capturedImageData,
-                privacyVersion: window._privacyVersion || ""
+                privacyVersion: termsVersion
             };
 
             const required = window._requiredFields || ["nome", "cognome", "immagine"];
@@ -1229,12 +1332,12 @@
                 field === "immagine" ? !capturedImageData : !formData[field]
             );
             if (missing.length > 0) {
-                showError("Compila tutti i campi obbligatori (*) e allega la scansione del documento.");
+                showError(t("booking.error.requiredFields"));
                 return;
             }
 
             if (!document.getElementById("idPoolTitoloVisitatore").value) {
-                showError("È necessario associare una tessera visitatore prima dell'invio.");
+                showError(t("booking.error.tesseraRequired"));
                 return;
             }
 
@@ -1267,7 +1370,7 @@
                 year: "numeric"
             };
 
-            let dateStr = d.toLocaleDateString("it-IT", options);
+            let dateStr = d.toLocaleDateString(window.localeBcp47 ? window.localeBcp47() : "it-IT", options);
             dateStr = dateStr.charAt(0).toUpperCase() + dateStr.slice(1);
 
             document.getElementById("date").textContent = dateStr;
@@ -1349,8 +1452,8 @@
                             case 'ENTER':   label = '↵';                  extra = 'kb-enter'; break;
                             case 'NUM':     label = '?123';                extra = 'kb-num';   break;
                             case 'LETTERS': label = 'ABC';                 extra = 'kb-num';   break;
-                            case 'SPACE':   label = 'Spazio';              extra = 'kb-space'; break;
-                            case 'CLOSE':   label = 'Chiudi tastiera  ✕';  extra = 'kb-close'; break;
+                            case 'SPACE':   label = t('booking.kb.space'); extra = 'kb-space'; break;
+                            case 'CLOSE':   label = t('booking.kb.close'); extra = 'kb-close'; break;
                             default:        label = shiftOn ? k.toUpperCase() : k;
                         }
                         btn.className = 'kb-key' + (extra ? ' ' + extra : '');
@@ -1444,6 +1547,40 @@
                 }
             });
         })();
+
+        /* ===== Cambio lingua: re-render dei pezzi dinamici ===== */
+        window.onLanguageChanged = function () {
+            tick(); // aggiorna subito la data nella nuova lingua
+
+            // Bottone scan: dipende da stato (immagine acquisita o no)
+            setHasImage(_hasImage);
+
+            // Bottone CONCLUDI / IN ATTESA (rispetta lo stato disabled corrente)
+            btnSend.innerHTML = buildSendButtonHTML(btnSend.disabled);
+
+            // Placeholder referente
+            if (window._autocompleteEnabled_Referent) {
+                document.getElementById("referente").placeholder = t("booking.placeholder.referente");
+            }
+
+            // Re-applica gli asterischi sui campi obbligatori (già presenti, rimuovi e ripiazza)
+            document.querySelectorAll('label .required').forEach(s => s.remove());
+            (window._requiredFields || []).forEach(field => {
+                if (field === "immagine") return;
+                const input = document.getElementById(field);
+                if (!input) return;
+                const label = input.closest(".field")?.querySelector("label");
+                if (label) label.insertAdjacentHTML("beforeend", ' <span class="required">*</span>');
+            });
+
+            // Privacy badge: il numero di versione è già aggiornato da locale.js
+            // Privacy overlay aperto: aggiorna il testo se necessario
+            const privacyOv = document.getElementById("privacyOverlay");
+            if (privacyOv && !privacyOv.classList.contains("hidden")) {
+                document.getElementById("privacyText").innerHTML =
+                    window._privacyText || t("booking.privacyOverlay.fallback");
+            }
+        };
     </script>
 
 </body>

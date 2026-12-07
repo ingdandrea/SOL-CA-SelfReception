@@ -8,7 +8,7 @@
     --text: #111827;
     --muted: #6b7280;
     --radius: 18px;
-    --input-h: 58px;
+    --input-h: 50px;
     --font: 22px;
 }
 
@@ -85,6 +85,50 @@ header {
         margin-top: 4px;
         font-size: 18px;
         font-weight: 600;
+    }
+
+/* ================= SELETTORE LINGUA ================= */
+/* Solo nella home (header-left). Le altre pagine ereditano la lingua da home/localStorage. */
+.lang-selector {
+    display: inline-flex;
+    gap: 6px;
+}
+
+    .lang-selector button {
+        background: #fff;
+        border: 2px solid var(--border);
+        color: var(--muted);
+        font-size: 14px;
+        font-weight: 800;
+        letter-spacing: .5px;
+        padding: 4px 10px;
+        border-radius: 8px;
+        min-width: 38px;
+        cursor: pointer;
+        transition: background-color .15s, color .15s, border-color .15s;
+    }
+
+    .lang-selector button:hover {
+        background: #f5f7fb;
+    }
+
+    .lang-selector button.active {
+        background: var(--accent);
+        border-color: var(--accent);
+        color: #fff;
+    }
+
+    /* Variante large: usata in header-left (es. home) per occupare meglio lo spazio del titolo */
+    .lang-selector-lg {
+        gap: 10px;
+    }
+
+    .lang-selector-lg button {
+        font-size: 20px;
+        padding: 10px 19px;
+        min-width: 66px;
+        border-radius: 12px;
+        border-width: 3px;
     }
 
 /* ================= BUTTONS BASE ================= */
@@ -216,6 +260,77 @@ footer {
     line-height: 1.4;
 }
 
+/* Contenuto privacy in formato HTML (sostituisce <pre> testuale) */
+.privacy-html {
+    font-family: inherit;
+    line-height: 1.5;
+    color: var(--text);
+}
+
+.privacy-html h2.privacy-doc-title {
+    font-size: 22px;
+    font-weight: 700;
+    margin: 0 0 4px;
+    text-align: center;
+}
+
+.privacy-html .privacy-doc-subtitle {
+    font-size: 16px;
+    margin: 0 0 18px;
+    text-align: center;
+    color: #666;
+}
+
+.privacy-html .privacy-version {
+    font-size: 14px;
+    color: #888;
+    margin: 0 0 24px;
+}
+
+.privacy-html h3 {
+    font-size: 18px;
+    font-weight: 700;
+    margin: 28px 0 8px;
+}
+
+.privacy-html p {
+    margin: 0 0 12px;
+}
+
+.privacy-html ul {
+    margin: 0 0 12px 24px;
+    padding: 0;
+}
+
+.privacy-html ul li {
+    margin: 0 0 6px;
+}
+
+.privacy-html .privacy-revision {
+    margin-top: 32px;
+    font-style: italic;
+    color: #666;
+}
+
+/* Opuscolo informativo sulla sicurezza */
+.privacy-html .safety-title {
+    margin-top: 40px;
+    padding-top: 20px;
+    border-top: 2px solid var(--border);
+    font-size: 20px;
+    font-weight: 700;
+    text-align: center;
+}
+
+.privacy-html .safety-image {
+    display: block;
+    max-width: 100%;
+    height: auto;
+    margin: 16px auto;
+    border: 1px solid var(--border);
+    border-radius: 4px;
+}
+
 .privacy-accept-wrap {
     display: flex;
     justify-content: center;
@@ -251,7 +366,7 @@ footer {
     display: flex;
     align-items: center;
     gap: 10px;
-    padding: 10px 16px;
+    padding: 7px 13px;
     background: #f0fdf4;
     border: 2px solid #86efac;
     border-radius: 12px;
@@ -349,7 +464,7 @@ footer {
 .badge-field-row { display: flex; gap: 12px; align-items: center; }
 .btn-badge-scan {
     background: var(--accent); color: #fff; border: none;
-    height: 58px; border-radius: 14px; font-size: 20px;
+    height: 50px; border-radius: 14px; font-size: 20px;
     padding: 0 24px; cursor: pointer;
     display: inline-flex; align-items: center; gap: 8px;
     white-space: nowrap; flex-shrink: 0;
@@ -358,7 +473,7 @@ footer {
 .btn-badge-scan svg { fill: currentColor; }
 
 #badgeNumero {
-    flex: 1; height: 58px; border-radius: 14px;
+    flex: 1; height: 50px; border-radius: 14px;
     border: 2px solid var(--border); padding: 0 18px;
     font-size: 24px; font-weight: 700;
     background: #f5f5f5; color: var(--accent);
