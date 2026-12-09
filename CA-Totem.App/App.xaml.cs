@@ -39,6 +39,26 @@ public partial class App : Application
         LoggerFactory = new SerilogLoggerFactory(Log.Logger);
         Log.Information("Avvio CA-AppTotem.");
 
+        // Gestori globali dei guasti: log e riavvio (in Release, vedi RiavvioApplicazione)
+        DispatcherUnhandledException += (_, ev) =>
+        {
+            Log.Fatal(ev.Exception, "Eccezione non gestita sul thread dell'interfaccia");
+            RiavvioApplicazione.Riavvia("eccezione non gestita sul thread dell'interfaccia");
+        };
+        AppDomain.CurrentDomain.UnhandledException += (_, ev) =>
+        {
+            Log.Fatal(ev.ExceptionObject as Exception, "Eccezione non gestita (IsTerminating={IsTerminating})", ev.IsTerminating);
+            RiavvioApplicazione.Riavvia("eccezione non gestita");
+        };
+        TaskScheduler.UnobservedTaskException += (_, ev) =>
+        {
+            Log.Error(ev.Exception, "Eccezione non osservata di un Task");
+            ev.SetObserved();
+        };
+
+        // Avvio dopo un riavvio automatico: aspetta che il processo precedente liberi le risorse
+        RiavvioApplicazione.AttendiProcessoPrecedente(e.Args);
+
         // 3. Dependency Injection
         var services = new ServiceCollection();
         services.AddSingleton(Configuration);
@@ -54,6 +74,7 @@ public partial class App : Application
 
     protected override void OnExit(ExitEventArgs e)
     {
+        RiavvioApplicazione.UscitaRichiesta = true;
         Log.Information("Chiusura CA-AppTotem.");
         Log.CloseAndFlush();
         base.OnExit(e);

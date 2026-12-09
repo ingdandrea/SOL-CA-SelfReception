@@ -1,12 +1,7 @@
 using System;
-using System.Collections.Generic;
 using System.IO;
 using System.Linq;
-using System.Net.Http;
-using System.Net.Http.Headers;
-using System.Text;
 using System.Text.Json;
-using System.Text.RegularExpressions;
 using System.Windows;
 using System.Windows.Input;
 using Microsoft.Extensions.Configuration;
@@ -14,6 +9,7 @@ using Microsoft.Extensions.Logging;
 using Serilog;
 using System.Threading;
 using CA_Totem.App.Reader;
+using CA_Totem.Core;
 using Microsoft.Web.WebView2.Core;
 
 namespace CA_Totem.App;
@@ -25,10 +21,11 @@ public partial class MainWindow : Window
     private AppSettings? _settings;
     private string _slideshowScript = string.Empty;
     private string _htmlRoot = string.Empty;
+    // Cartella con i file specifici del cliente (logo, Slideshow, Privacy); null se non configurata o inesistente
+    private string? _cartellaRisorse;
     private RelayManager? _relayMng;
     private int _lightChannel = 1;
-    private HttpClient? _httpClient;
-    private string? _apiUrl;
+    private ServizioVisite? _servizioVisite;
     private SL01_SerialConnector? _readerConnector;
     private CancellationTokenSource? _badgeScanCts;
 
@@ -60,6 +57,8 @@ public partial class MainWindow : Window
                     secretBuffer.Remove(0, secretBuffer.Length - secretSequence.Length);
                 if (secretBuffer.ToString() == secretSequence)
                 {
+                    RiavvioApplicazione.UscitaRichiesta = true;
+                    Log.Information("Uscita con la sequenza segreta");
                     Log.CloseAndFlush();
                     Environment.Exit(0);
                 }
@@ -89,11 +88,17 @@ public partial class MainWindow : Window
             // API: init HttpClient con Basic Auth
             InitApi();
 
-            // 1) inizializza WebView2
-            await Browser.EnsureCoreWebView2Async();
-
-            // 2) percorso cartella HTML locale
+            // 1) percorso cartella HTML locale
             _htmlRoot = Path.Combine(AppContext.BaseDirectory, "HTML");
+
+            // 1b) cartella dei file specifici del cliente (Risorse): serve prima di WebView2
+            //     perche' contiene la cartella dati del browser
+            _cartellaRisorse = RisorseTotem.RisolviCartellaRisorse(_settings?.Risorse, AppContext.BaseDirectory, _logger);
+
+            // 2) inizializza WebView2 con la cartella dati fuori dalla cartella del programma
+            var cartellaDatiWebView2 = RisolviCartellaDatiWebView2();
+            Browser.CreationProperties = new Microsoft.Web.WebView2.Wpf.CoreWebView2CreationProperties { UserDataFolder = cartellaDatiWebView2 };
+            await Browser.EnsureCoreWebView2Async();
 
             // 3) settaggi totem
 #if DEBUG
@@ -104,9 +109,32 @@ public partial class MainWindow : Window
             Browser.CoreWebView2.Settings.AreDefaultContextMenusEnabled = false;
             Browser.CoreWebView2.Settings.AreDevToolsEnabled = false;
             Browser.CoreWebView2.Settings.IsStatusBarEnabled = false;
+            // Niente zoom (pizzico e Ctrl+rotella), gesti di navigazione e tasti del browser (F5, Ctrl+P, ...)
+            Browser.CoreWebView2.Settings.IsPinchZoomEnabled = false;
+            Browser.CoreWebView2.Settings.IsSwipeNavigationEnabled = false;
+            Browser.CoreWebView2.Settings.AreBrowserAcceleratorKeysEnabled = false;
+            Browser.CoreWebView2.Settings.IsZoomControlEnabled = false;
 #endif
 
-            // 3b) auto-consenti permesso webcam
+            // 3a) navigazione limitata alle pagine in HTML\ e nessuna finestra nuova
+            Browser.CoreWebView2.NavigationStarting += (_, nav) =>
+            {
+                if (!FiltroNavigazione.Consentita(nav.Uri, _htmlRoot))
+                {
+                    nav.Cancel = true;
+                    _logger.LogWarning("Navigazione bloccata: {Uri}", nav.Uri);
+                }
+            };
+            Browser.CoreWebView2.NewWindowRequested += (_, nw) =>
+            {
+                nw.Handled = true;
+                _logger.LogWarning("Apertura di una nuova finestra bloccata: {Uri}", nw.Uri);
+            };
+
+            // 3b) recupero dai guasti dei processi del browser
+            Browser.CoreWebView2.ProcessFailed += (_, pf) => GestisciProcessoTerminato(pf);
+
+            // 3c) auto-consenti permesso webcam
             Browser.CoreWebView2.PermissionRequested += (_, perm) =>
             {
                 if (perm.PermissionKind == CoreWebView2PermissionKind.Camera)
@@ -184,46 +212,27 @@ public partial class MainWindow : Window
             _slideshowScript = BuildSlideshowScript();
 
             // 6a) Inietta variabili globali PRIMA di ogni caricamento pagina
-            var camLabel = _settings?.CameraDeviceLabel ?? "";
-            var camLabelJs = JsonSerializer.Serialize(camLabel);
-            var successSecs = _settings?.SuccessRedirectSeconds ?? 5;
-            var inactivitySecs = _settings?.BookingInactivitySeconds ?? 60;
-            var autocompleteLastName = (_settings?.Api?.AutocompleteEnabled_LastName ?? false) ? "true" : "false";
-            var autocompleteReferent = (_settings?.Api?.AutocompleteEnabled_Referent ?? true) ? "true" : "false";
+            var availableLanguages = _settings?.Localization?.AvailableLanguages ?? RisorseTotem.LinguePredefinite;
+            var localeMap = RisorseTotem.LoadLocalizations(
+                Path.Combine(AppContext.BaseDirectory, "HTML", "locale"), availableLanguages, _logger);
 
-            // Localizzazione: carica dizionari + lingua di default
-            var availableLanguages = _settings?.Localization?.AvailableLanguages
-                                     ?? new[] { "IT", "EN", "DE" };
-            var defaultLanguage = (_settings?.Localization?.DefaultLanguage ?? "IT").ToUpperInvariant();
-            var localeMap = LoadLocalizations(availableLanguages);
-            var localeJs               = JsonSerializer.Serialize(localeMap);
-            var availableLanguagesJs   = JsonSerializer.Serialize(availableLanguages);
-            var defaultLanguageJs      = JsonSerializer.Serialize(defaultLanguage);
-
-            // Privacy multi-lingua
-            var (privacyByLang, privacyError) = LoadPrivacyTermsByLang(availableLanguages);
-            var privacyByLangJs  = JsonSerializer.Serialize(privacyByLang,
-                new JsonSerializerOptions { PropertyNamingPolicy = JsonNamingPolicy.CamelCase });
-            var privacyErrorJs   = JsonSerializer.Serialize(privacyError);
+            // Privacy multi-lingua: Risorse\Privacy se configurata, altrimenti HTML\Privacy;
+            // i riferimenti relativi diventano URI file:/// assoluti
+            var cartellaPrivacy = _cartellaRisorse != null
+                ? Path.Combine(_cartellaRisorse, "Privacy")
+                : Path.Combine(AppContext.BaseDirectory, "HTML", "Privacy");
+            var (privacyByLang, privacyError) = RisorseTotem.LoadPrivacyTermsByLang(
+                cartellaPrivacy, availableLanguages, abs => new Uri(abs).AbsoluteUri, _logger);
 
             if (!string.IsNullOrEmpty(privacyError))
                 _logger.LogError("Privacy: {Error}", privacyError);
 
-            var requiredFields = _settings?.RequiredFields ?? ["nome", "cognome", "immagine"];
-            var requiredFieldsJs = JsonSerializer.Serialize(requiredFields);
+            // Logo del cliente: URI file:/// assoluto oppure null (le pagine nascondono l'immagine)
+            var logoPath = RisorseTotem.TrovaLogoCliente(_cartellaRisorse, _logger);
+            var logoUrl = logoPath != null ? new Uri(logoPath).AbsoluteUri : null;
 
             await Browser.CoreWebView2.AddScriptToExecuteOnDocumentCreatedAsync(
-                $"window._cameraDeviceLabel = {camLabelJs}; " +
-                $"window._successRedirectSeconds = {successSecs}; " +
-                $"window._bookingInactivitySeconds = {inactivitySecs}; " +
-                $"window._autocompleteEnabled_LastName = {autocompleteLastName}; " +
-                $"window._autocompleteEnabled_Referent = {autocompleteReferent}; " +
-                $"window._locale = {localeJs}; " +
-                $"window._availableLanguages = {availableLanguagesJs}; " +
-                $"window._defaultLang = {defaultLanguageJs}; " +
-                $"window._privacyByLang = {privacyByLangJs}; " +
-                $"window._privacyLoadError = {privacyErrorJs}; " +
-                $"window._requiredFields = {requiredFieldsJs};");
+                RisorseTotem.ScriptVariabiliPagina(_settings, localeMap, privacyByLang, privacyError, logoUrl));
 
             // 6b) Inietta slideshow su index.html dopo navigazione
             Browser.CoreWebView2.NavigationCompleted += async (_, e2) =>
@@ -259,31 +268,21 @@ public partial class MainWindow : Window
         }
         catch (Exception ex)
         {
-            _logger.LogWarning(ex, "Relay non disponibile, la gestione luce sarà disabilitata");
+            _logger.LogWarning(ex, "Relay non disponibile, la gestione luce sara' disabilitata");
             _relayMng = null;
         }
     }
 
     private void InitApi()
     {
-        var api = _settings?.Api;
+        _servizioVisite = new ServizioVisite(_settings?.Api, _logger);
+    }
 
-        if (api == null || string.IsNullOrWhiteSpace(api.BaseUrl))
-            return;
-
-        _apiUrl = $"{api.BaseUrl.TrimEnd('/')}/api/v1/visit-requests";
-        _httpClient = new HttpClient
-        {
-            Timeout = TimeSpan.FromSeconds(api.TimeoutSeconds)
-        };
-
-        if (!string.IsNullOrEmpty(api.Username))
-        {
-            var credentials = Convert.ToBase64String(
-                Encoding.UTF8.GetBytes($"{api.Username}:{api.Password ?? ""}"));
-            _httpClient.DefaultRequestHeaders.Authorization =
-                new AuthenticationHeaderValue("Basic", credentials);
-        }
+    /// <summary>Esegue nella pagina la chiamata JavaScript restituita dal servizio.</summary>
+    private async Task EseguiAsync(ChiamataJs? chiamata)
+    {
+        if (chiamata != null)
+            await Browser.CoreWebView2.ExecuteScriptAsync(chiamata.ToScript());
     }
 
     private void InitReader()
@@ -316,18 +315,18 @@ public partial class MainWindow : Window
 
     /// <summary>
     /// Avvia un loop di polling sul lettore SL01. Per ogni tessera letta chiama
-    /// <paramref name="processCardAsync"/>: se ritorna true il loop si ferma,
-    /// altrimenti continua a leggere. Il chiamante e' responsabile del beep
-    /// (ConfirmRead) e dell'invio dei risultati al WebView2.
+    /// <paramref name="processCardAsync"/> (servizio delle visite): conferma la lettura al
+    /// lettore (beep), esegue nella pagina la funzione restituita e, se l'esito lo chiede,
+    /// ferma il loop; altrimenti continua a leggere.
     /// </summary>
     private void StartCardScanLoop(
-        Func<string, CancellationToken, Task<bool>> processCardAsync,
-        string readerUnavailableJsCall)
+        Func<string, CancellationToken, Task<EsitoTessera>> processCardAsync,
+        ChiamataJs readerUnavailableJsCall)
     {
         if (_readerConnector == null || !_readerConnector.IsConnected)
         {
             Dispatcher.InvokeAsync(async () =>
-                await Browser.CoreWebView2.ExecuteScriptAsync(readerUnavailableJsCall));
+                await Browser.CoreWebView2.ExecuteScriptAsync(readerUnavailableJsCall.ToScript()));
             return;
         }
 
@@ -366,8 +365,12 @@ public partial class MainWindow : Window
 
                         _logger.LogInformation("Reader: tessera letta, codice={CardId}, cardType={CardType}", cardId, result.ResponsePayload[2]);
 
-                        var stop = await processCardAsync(cardId, ct);
-                        if (stop)
+                        var esito = await processCardAsync(cardId, ct);
+                        if (esito.Conferma.HasValue)
+                            _readerConnector?.ConfirmRead(esito.Conferma.Value);
+                        if (esito.Chiamata != null)
+                            await Dispatcher.InvokeAsync(async () => await EseguiAsync(esito.Chiamata));
+                        if (esito.Fermati)
                         {
                             StopBadgeScan();
                             return;
@@ -388,195 +391,25 @@ public partial class MainWindow : Window
 
     private void StartBadgeScan()
     {
-        StartCardScanLoop(async (cardId, ct) =>
-        {
-            if (_httpClient == null || string.IsNullOrWhiteSpace(_settings?.Api?.BaseUrl))
-                return false;
-
-            var plantId = _settings.Api.IdImpianto;
-            var url = $"{_settings.Api.BaseUrl.TrimEnd('/')}/api/v1/visit-requests/visitor-badges/validate" +
-                      $"?plantId={plantId}&code={Uri.EscapeDataString(cardId)}";
-
-            _logger.LogInformation("Badge scan: validate API call: {Url}", url);
-
-            try
-            {
-                var response = await _httpClient.GetAsync(url, ct);
-                if (response.IsSuccessStatusCode)
-                {
-                    var body = await response.Content.ReadAsStringAsync(ct);
-                    var badge = JsonSerializer.Deserialize<BadgeValidationResponse>(body,
-                        new JsonSerializerOptions { PropertyNameCaseInsensitive = true });
-
-                    _readerConnector?.ConfirmRead(0x00);
-
-                    var safeJson = JsonSerializer.Serialize(badge,
-                        new JsonSerializerOptions { PropertyNamingPolicy = JsonNamingPolicy.CamelCase });
-
-                    await Dispatcher.InvokeAsync(async () =>
-                        await Browser.CoreWebView2.ExecuteScriptAsync($"showBadgeResult({safeJson});"));
-                    return true;
-                }
-                else
-                {
-                    _readerConnector?.ConfirmRead(0x01);
-                    var responseBody = await response.Content.ReadAsStringAsync(ct);
-                    _logger.LogWarning("Badge scan: validate API {StatusCode}: {Body}", (int)response.StatusCode, responseBody);
-
-                    await Dispatcher.InvokeAsync(async () =>
-                        await Browser.CoreWebView2.ExecuteScriptAsync(
-                            "showBadgeErrorKey('booking.badge.error.notRecognized');"));
-                    return false;
-                }
-            }
-            catch (HttpRequestException ex)
-            {
-                _logger.LogWarning(ex, "Badge scan: servizio non raggiungibile");
-                await Dispatcher.InvokeAsync(async () =>
-                    await Browser.CoreWebView2.ExecuteScriptAsync(
-                        "showBadgeErrorKey('booking.badge.error.serviceUnavailable');"));
-                return false;
-            }
-        }, "showBadgeErrorKey('booking.badge.error.readerUnavailable');");
+        StartCardScanLoop((cardId, ct) => _servizioVisite!.ValidaTesseraVisitatoreAsync(cardId, ct),
+            ServizioVisite.LettoreNonDisponibileTessera);
     }
 
     private void StartAssocVisitorScan()
     {
-        StartCardScanLoop(async (cardId, ct) =>
-        {
-            if (_httpClient == null || string.IsNullOrWhiteSpace(_settings?.Api?.BaseUrl))
-                return false;
-
-            var plantId = _settings.Api.IdImpianto;
-            var url = $"{_settings.Api.BaseUrl.TrimEnd('/')}/api/v1/visit-requests/by-badge" +
-                      $"?plantId={plantId}&code={Uri.EscapeDataString(cardId)}";
-
-            _logger.LogInformation("Assoc visitor scan: GET {Url}", url);
-
-            try
-            {
-                var response = await _httpClient.GetAsync(url, ct);
-                if (response.IsSuccessStatusCode)
-                {
-                    var body = await response.Content.ReadAsStringAsync(ct);
-                    _readerConnector?.ConfirmRead(0x00);
-
-                    // Body e' gia un VisitRequestByBadgeResponse JSON (camelCase lato server)
-                    await Dispatcher.InvokeAsync(async () =>
-                        await Browser.CoreWebView2.ExecuteScriptAsync($"showAssocVisitor({body});"));
-                    return true;
-                }
-                else
-                {
-                    _readerConnector?.ConfirmRead(0x01);
-                    _logger.LogWarning("Assoc visitor: by-badge HTTP {Status}", (int)response.StatusCode);
-                    await Dispatcher.InvokeAsync(async () =>
-                        await Browser.CoreWebView2.ExecuteScriptAsync(
-                            "showAssocVisitorErrorKey('assoc.error.visitorInvalid.message');"));
-                    return false;
-                }
-            }
-            catch (HttpRequestException ex)
-            {
-                _logger.LogWarning(ex, "Assoc visitor: servizio non raggiungibile");
-                await Dispatcher.InvokeAsync(async () =>
-                    await Browser.CoreWebView2.ExecuteScriptAsync(
-                        "showAssocVisitorErrorKey('assoc.error.serviceUnavailable');"));
-                return false;
-            }
-        }, "showAssocVisitorErrorKey('assoc.error.readerUnavailable');");
+        StartCardScanLoop((cardId, ct) => _servizioVisite!.CercaVisitaDaTesseraAsync(cardId, ct),
+            ServizioVisite.LettoreNonDisponibileVisitatore);
     }
 
     private void StartAssocReferentScan(int visitRequestId)
     {
-        StartCardScanLoop(async (cardId, ct) =>
-        {
-            if (_httpClient == null || string.IsNullOrWhiteSpace(_settings?.Api?.BaseUrl))
-                return false;
-
-            var plantId = _settings.Api.IdImpianto;
-            var url = $"{_settings.Api.BaseUrl.TrimEnd('/')}/api/v1/visit-requests/{visitRequestId}/assign-referent";
-            var payload = JsonSerializer.Serialize(new { plantId, referentBadgeCode = cardId });
-            var content = new StringContent(payload, Encoding.UTF8, "application/json");
-
-            _logger.LogInformation("Assoc referent scan: POST {Url}", url);
-
-            try
-            {
-                var response = await _httpClient.PostAsync(url, content, ct);
-                if (response.IsSuccessStatusCode)
-                {
-                    var body = await response.Content.ReadAsStringAsync(ct);
-                    _readerConnector?.ConfirmRead(0x00);
-
-                    // Estrai il campo "data" dall'ApiResponse
-                    string dataJson = "{}";
-                    try
-                    {
-                        using var doc = JsonDocument.Parse(body);
-                        if (doc.RootElement.TryGetProperty("data", out var dataElem))
-                            dataJson = dataElem.GetRawText();
-                    }
-                    catch (Exception parseEx)
-                    {
-                        _logger.LogWarning(parseEx, "Assoc referent: impossibile parsare risposta JSON");
-                    }
-
-                    await Dispatcher.InvokeAsync(async () =>
-                        await Browser.CoreWebView2.ExecuteScriptAsync($"showAssocReferentOk({dataJson});"));
-                    return true;
-                }
-                else
-                {
-                    _readerConnector?.ConfirmRead(0x01);
-                    _logger.LogWarning("Assoc referent: assign-referent HTTP {Status}", (int)response.StatusCode);
-                    await Dispatcher.InvokeAsync(async () =>
-                        await Browser.CoreWebView2.ExecuteScriptAsync(
-                            "showAssocReferentErrorKey('assoc.error.referentInvalid.notAuthorized');"));
-                    return false;
-                }
-            }
-            catch (HttpRequestException ex)
-            {
-                _logger.LogWarning(ex, "Assoc referent: servizio non raggiungibile");
-                await Dispatcher.InvokeAsync(async () =>
-                    await Browser.CoreWebView2.ExecuteScriptAsync(
-                        "showAssocReferentErrorKey('assoc.error.serviceUnavailable');"));
-                return false;
-            }
-        }, "showAssocReferentErrorKey('assoc.error.readerUnavailable');");
+        StartCardScanLoop((cardId, ct) => _servizioVisite!.AssegnaReferenteAsync(visitRequestId, cardId, ct),
+            ServizioVisite.LettoreNonDisponibileReferente);
     }
 
     private async Task HandleAssocEndVisitAsync(int visitRequestId)
     {
-        if (_httpClient == null || string.IsNullOrWhiteSpace(_settings?.Api?.BaseUrl))
-        {
-            await Browser.CoreWebView2.ExecuteScriptAsync(
-                "showAssocEndErrorKey('assoc.error.endVisit.serviceNotConfigured');");
-            return;
-        }
-
-        var url = $"{_settings.Api.BaseUrl.TrimEnd('/')}/api/v1/visit-requests/{visitRequestId}/end";
-        try
-        {
-            var response = await _httpClient.PostAsync(url, new StringContent("", Encoding.UTF8, "application/json"));
-            if (response.IsSuccessStatusCode)
-            {
-                await Browser.CoreWebView2.ExecuteScriptAsync("showAssocEndOk();");
-            }
-            else
-            {
-                _logger.LogWarning("Assoc end visit: HTTP {Status}", (int)response.StatusCode);
-                await Browser.CoreWebView2.ExecuteScriptAsync(
-                    "showAssocEndErrorKey('assoc.error.endVisit.httpFailed');");
-            }
-        }
-        catch (Exception ex)
-        {
-            _logger.LogError(ex, "Errore fine visita VisitRequestId={Id}", visitRequestId);
-            await Browser.CoreWebView2.ExecuteScriptAsync(
-                "showAssocEndErrorKey('assoc.error.endVisit.network');");
-        }
+        await EseguiAsync(await _servizioVisite!.FineVisitaAsync(visitRequestId));
     }
 
     private void StopBadgeScan()
@@ -591,162 +424,17 @@ public partial class MainWindow : Window
 
     private async Task HandleAutocompleteAsync(string query)
     {
-        if (_httpClient == null || string.IsNullOrWhiteSpace(_settings?.Api?.BaseUrl))
-            return; // best-effort, nessun errore mostrato
-
-        try
-        {
-            var plantId = _settings.Api.IdImpianto;
-            var url = $"{_settings.Api.BaseUrl.TrimEnd('/')}/api/v1/visit-requests/suggestions" +
-                      $"?plantId={plantId}&lastName={Uri.EscapeDataString(query)}";
-
-            var response = await _httpClient.GetAsync(url);
-            if (!response.IsSuccessStatusCode) return;
-
-            var body = await response.Content.ReadAsStringAsync();
-            var items = JsonSerializer.Deserialize<AutocompleteSuggestion[]>(body,
-                new JsonSerializerOptions { PropertyNameCaseInsensitive = true });
-            var safeJson = JsonSerializer.Serialize(items,
-                new JsonSerializerOptions { PropertyNamingPolicy = JsonNamingPolicy.CamelCase });
-
-            await Browser.CoreWebView2.ExecuteScriptAsync(
-                $"showAutocompleteSuggestions({safeJson});");
-        }
-        catch (Exception ex)
-        {
-            _logger.LogWarning(ex, "Autocomplete fallito per query: {Query}", query);
-        }
+        await EseguiAsync(await _servizioVisite!.SuggerimentiCognomeAsync(query));
     }
 
     private async Task HandleAutocompleteReferenteAsync(string query)
     {
-        if (_httpClient == null || string.IsNullOrWhiteSpace(_settings?.Api?.BaseUrl))
-        {
-            _logger.LogWarning("Autocomplete referente: API non configurata (httpClient={HasClient}, baseUrl={BaseUrl})",
-                _httpClient != null, _settings?.Api?.BaseUrl);
-            return;
-        }
-
-        try
-        {
-            var plantId = _settings.Api.IdImpianto;
-            var url = $"{_settings.Api.BaseUrl.TrimEnd('/')}/api/v1/visit-requests/referents" +
-                      $"?plantId={plantId}&search={Uri.EscapeDataString(query)}";
-
-            _logger.LogDebug("Autocomplete referente: GET {Url}", url);
-
-            var response = await _httpClient.GetAsync(url);
-            if (!response.IsSuccessStatusCode)
-            {
-                _logger.LogWarning("Autocomplete referente: HTTP {StatusCode} da {Url}", (int)response.StatusCode, url);
-                return;
-            }
-
-            var body = await response.Content.ReadAsStringAsync();
-            var items = JsonSerializer.Deserialize<ReferentSuggestion[]>(body,
-                new JsonSerializerOptions { PropertyNameCaseInsensitive = true });
-            var safeJson = JsonSerializer.Serialize(items,
-                new JsonSerializerOptions { PropertyNamingPolicy = JsonNamingPolicy.CamelCase });
-
-            await Browser.CoreWebView2.ExecuteScriptAsync(
-                $"showReferenteSuggestions({safeJson});");
-        }
-        catch (Exception ex)
-        {
-            _logger.LogWarning(ex, "Autocomplete referente fallito per query: {Query}", query);
-        }
+        await EseguiAsync(await _servizioVisite!.SuggerimentiReferenteAsync(query));
     }
 
     private async Task HandleRegistrazioneAsync(RegistrazioneData? data)
     {
-        if (data == null) return;
-
-        if (!string.IsNullOrWhiteSpace(data.Email) && !ValidateEmail(data.Email))
-        {
-            _logger.LogWarning("Email non valida: {Email}", data.Email);
-            await Browser.CoreWebView2.ExecuteScriptAsync(
-                "showErrorKey('booking.error.invalidEmail');");
-            return;
-        }
-
-        if (_httpClient == null || string.IsNullOrWhiteSpace(_apiUrl))
-        {
-            _logger.LogWarning("API non configurata, registrazione ignorata.");
-            await Browser.CoreWebView2.ExecuteScriptAsync(
-                "showErrorKey('booking.error.serviceNotConfigured');");
-            return;
-        }
-
-        try
-        {
-            // Prepara il payload JSON (immagine come base64 senza il prefisso data:...)
-            var payload = new
-            {
-                plantId                = _settings?.Api?.IdImpianto,
-                firstName              = data.Nome,
-                lastName               = data.Cognome,
-                email                  = data.Email,
-                company                = data.Azienda,
-                referentId             = data.IdReferente,
-                idPoolTitoloVisitatore = data.IdPoolTitoloVisitatore,
-                notes                  = data.Note,
-                photo                  = EstraiBase64(data.Immagine),
-                termsVersion           = data.PrivacyVersion
-            };
-
-            var json = JsonSerializer.Serialize(payload,
-                new JsonSerializerOptions { DefaultIgnoreCondition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull });
-            var content = new StringContent(json, Encoding.UTF8, "application/json");
-
-            var response = await _httpClient.PostAsync(_apiUrl, content);
-            var responseBody = await response.Content.ReadAsStringAsync();
-
-            if (response.IsSuccessStatusCode)
-            {
-                var apiResponse = JsonSerializer.Deserialize<ApiResponse>(responseBody,
-                    new JsonSerializerOptions { PropertyNameCaseInsensitive = true });
-
-                if (apiResponse?.Success == true)
-                {
-                    await Browser.CoreWebView2.ExecuteScriptAsync("showSuccess();");
-                }
-                else
-                {
-                    var errMsg = apiResponse?.Error ?? "Errore sconosciuto.";
-                    _logger.LogError("API risposta negativa: {Error} ({ErrorCode})", apiResponse?.Error, apiResponse?.ErrorCode);
-                    await Browser.CoreWebView2.ExecuteScriptAsync(
-                        $"showError({JsonSerializer.Serialize(errMsg)});");
-                }
-            }
-            else
-            {
-                _logger.LogError("API errore {StatusCode}: {Body}", response.StatusCode, responseBody);
-                await Browser.CoreWebView2.ExecuteScriptAsync(
-                    $"showErrorKey('booking.error.httpError', {{ code: {(int)response.StatusCode} }});");
-            }
-        }
-        catch (Exception ex)
-        {
-            _logger.LogError(ex, "Eccezione durante la chiamata API");
-            await Browser.CoreWebView2.ExecuteScriptAsync(
-                "showErrorKey('booking.error.serverUnreachable');");
-        }
-    }
-
-    private static bool ValidateEmail(string inputEmail)
-    {
-        if (string.IsNullOrEmpty(inputEmail)) inputEmail = "";
-        string strRegex = @"^([a-zA-Z0-9_\-\.\+\']+)@((\[[0-9]{1,3}" +
-                          @"\.[0-9]{1,3}\.[0-9]{1,3}\.)|(([a-zA-Z0-9\-]+\" +
-                          @".)+))([a-zA-Z]{2,4}|[0-9]{1,3})(\]?)$";
-        return new Regex(strRegex).IsMatch(inputEmail);
-    }
-
-    private static string? EstraiBase64(string? dataUrl)
-    {
-        if (string.IsNullOrEmpty(dataUrl)) return null;
-        var commaIdx = dataUrl.IndexOf(',');
-        return commaIdx >= 0 ? dataUrl[(commaIdx + 1)..] : dataUrl;
+        await EseguiAsync(await _servizioVisite!.RegistraAsync(data));
     }
 
     private void Cleanup()
@@ -756,148 +444,102 @@ public partial class MainWindow : Window
         _readerConnector = null;
         try { _relayMng?.Dispose(); } catch { }
         _relayMng = null;
-        _httpClient?.Dispose();
-        _httpClient = null;
-    }
-
-    /// <summary>
-    /// Carica i file privacy multi-lingua secondo il pattern:
-    ///   {nome}__ver_{yyyy}_{MM}_{dd}_{XX}.html  (XX = IT, EN, DE)
-    /// Tutte le lingue disponibili devono essere presenti e devono avere
-    /// la stessa version (data) per garantire coerenza legale.
-    /// </summary>
-    private (Dictionary<string, PrivacyEntry> ByLang, string Error)
-        LoadPrivacyTermsByLang(string[] availableLanguages)
-    {
-        var result = new Dictionary<string, PrivacyEntry>(StringComparer.OrdinalIgnoreCase);
-        try
-        {
-            var folder = Path.Combine(AppContext.BaseDirectory, "HTML", "Privacy");
-            if (!Directory.Exists(folder)) return (result, string.Empty);
-
-            var files = Directory.GetFiles(folder, "*.html");
-            if (files.Length == 0) return (result, string.Empty);
-
-            // Pattern: ..__ver_YYYY_MM_DD_XX.txt
-            // NB: il regex confronta il nome SENZA estensione (Path.GetFileNameWithoutExtension).
-            var rx = new Regex(@"__ver_(?<v>\d{4}_\d{2}_\d{2})_(?<lang>[A-Za-z]{2})$",
-                               RegexOptions.IgnoreCase);
-
-            foreach (var f in files)
-            {
-                var name = Path.GetFileNameWithoutExtension(f);
-                var m = rx.Match(name);
-                if (!m.Success)
-                {
-                    _logger.LogWarning("Privacy: file con formato non valido ignorato: {File}", Path.GetFileName(f));
-                    continue;
-                }
-
-                var lang = m.Groups["lang"].Value.ToUpperInvariant();
-                if (Array.IndexOf(availableLanguages, lang) < 0)
-                {
-                    _logger.LogWarning("Privacy: lingua {Lang} non in AvailableLanguages, file ignorato: {File}",
-                                       lang, Path.GetFileName(f));
-                    continue;
-                }
-
-                var version = m.Groups["v"].Value;
-                var text = File.ReadAllText(f, Encoding.UTF8);
-                result[lang] = new PrivacyEntry { Text = text, Version = version };
-            }
-
-            // Verifica che tutte le lingue siano presenti
-            var missing = availableLanguages.Where(l => !result.ContainsKey(l)).ToArray();
-            if (missing.Length > 0)
-            {
-                return (result,
-                    $"Privacy: file mancanti per le lingue: {string.Join(", ", missing)}. " +
-                    $"Atteso il pattern *__ver_YYYY_MM_DD_XX.html per ogni lingua.");
-            }
-
-            // Verifica che tutte abbiano la stessa version (data)
-            var versions = result.Values.Select(v => v.Version).Distinct().ToArray();
-            if (versions.Length > 1)
-            {
-                return (result,
-                    $"Privacy: versioni divergenti tra le lingue ({string.Join(", ", versions)}). " +
-                    $"Tutte le lingue devono avere la stessa data nel nome file.");
-            }
-
-            return (result, string.Empty);
-        }
-        catch (Exception ex)
-        {
-            return (result,
-                $"Errore durante il caricamento dell'informativa privacy: {ex.Message}");
-        }
-    }
-
-    /// <summary>
-    /// Carica i dizionari di traduzione da HTML/locale/{lang}.json (es. it.json, en.json, de.json).
-    /// Le chiavi sono codice lingua maiuscolo (IT/EN/DE).
-    /// </summary>
-    private Dictionary<string, Dictionary<string, string>> LoadLocalizations(string[] availableLanguages)
-    {
-        var result = new Dictionary<string, Dictionary<string, string>>(StringComparer.OrdinalIgnoreCase);
-        var folder = Path.Combine(AppContext.BaseDirectory, "HTML", "locale");
-        if (!Directory.Exists(folder))
-        {
-            _logger.LogWarning("Locale: cartella non trovata: {Folder}", folder);
-            return result;
-        }
-
-        foreach (var lang in availableLanguages)
-        {
-            var path = Path.Combine(folder, lang.ToLowerInvariant() + ".json");
-            if (!File.Exists(path))
-            {
-                _logger.LogWarning("Locale: file mancante per lingua {Lang}: {Path}", lang, path);
-                continue;
-            }
-            try
-            {
-                var json = File.ReadAllText(path, Encoding.UTF8);
-                var dict = JsonSerializer.Deserialize<Dictionary<string, string>>(json,
-                    new JsonSerializerOptions { ReadCommentHandling = JsonCommentHandling.Skip });
-                if (dict != null) result[lang.ToUpperInvariant()] = dict;
-            }
-            catch (Exception ex)
-            {
-                _logger.LogError(ex, "Locale: errore parsing {Path}", path);
-            }
-        }
-        return result;
-    }
-
-    private sealed class PrivacyEntry
-    {
-        public string Text    { get; set; } = string.Empty;
-        public string Version { get; set; } = string.Empty;
+        _servizioVisite?.Dispose();
+        _servizioVisite = null;
     }
 
     private string BuildSlideshowScript()
     {
         var interval = _settings?.Slideshow?.IntervalSeconds ?? 5;
 
+        // Risorse\Slideshow se configurata, altrimenti Slideshow.Folder (relativa al programma)
         var folderRel = _settings?.Slideshow?.Folder ?? "html/slideshow";
-        var folderAbs = Path.Combine(AppContext.BaseDirectory, folderRel);
+        var folderAbs = _cartellaRisorse != null
+            ? Path.Combine(_cartellaRisorse, "Slideshow")
+            : Path.Combine(AppContext.BaseDirectory, folderRel);
 
-        var images = Directory.Exists(folderAbs)
-            ? Directory.GetFiles(folderAbs)
-                .Where(f => f.EndsWith(".png", StringComparison.OrdinalIgnoreCase)
-                         || f.EndsWith(".jpg", StringComparison.OrdinalIgnoreCase)
-                         || f.EndsWith(".jpeg", StringComparison.OrdinalIgnoreCase)
-                         || f.EndsWith(".webp", StringComparison.OrdinalIgnoreCase))
-                .OrderBy(f => f)
-                .Select(f => new Uri(f).AbsoluteUri)
-                .ToArray()
-            : Array.Empty<string>();
-
-        var imagesJson = JsonSerializer.Serialize(images);
-        return $"window.setSlideshow({imagesJson}, {interval});";
+        var images = RisorseTotem.ElencaImmaginiSlideshow(folderAbs, _logger)
+            .Select(f => new Uri(f).AbsoluteUri);
+        return RisorseTotem.ScriptSlideshow(images, interval);
     }
 
+    /// <summary>
+    /// Cartella dati di WebView2 (profilo del browser, cache, permessi). Per default WebView2 la
+    /// crea accanto all'eseguibile, che in un'installazione protetta non e' scrivibile.
+    /// Si usa Risorse\WebView2; se Risorse non e' valida, o la sottocartella non si puo' creare,
+    /// %LocalAppData%\CA-Totem\WebView2.
+    /// </summary>
+    private string RisolviCartellaDatiWebView2()
+    {
+        if (_cartellaRisorse != null)
+        {
+            var cartella = Path.Combine(_cartellaRisorse, "WebView2");
+            try
+            {
+                Directory.CreateDirectory(cartella);
+                _logger.LogInformation("Cartella dati WebView2:{Percorso}", cartella);
+                return cartella;
+            }
+            catch (Exception ex)
+            {
+                _logger.LogWarning(ex, "Cartella dati WebView2 non creabile:{Percorso}", cartella);
+            }
+        }
+
+        var ripiego = Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "CA-Totem", "WebView2");
+        Directory.CreateDirectory(ripiego);
+        _logger.LogInformation("Cartella dati WebView2 (ripiego):{Percorso}", ripiego);
+        return ripiego;
+    }
+
+    /// <summary>
+    /// Guasto di un processo di WebView2.
+    ///   - processo di rendering della pagina (o di un suo frame) terminato o bloccato:
+    ///     si spengono lettore e luce e si ricarica index.html;
+    ///   - processi di servizio (GPU, utility, sandbox, plugin) terminati: WebView2 li riavvia
+    ///     da solo, si scrive solo un Warning;
+    ///   - processo principale del browser terminato, o tipo sconosciuto: il controllo non e'
+    ///     piu' utilizzabile, si riavvia l'applicazione.
+    /// </summary>
+    private void GestisciProcessoTerminato(CoreWebView2ProcessFailedEventArgs pf)
+    {
+        switch (pf.ProcessFailedKind)
+        {
+            case CoreWebView2ProcessFailedKind.RenderProcessExited:
+            case CoreWebView2ProcessFailedKind.RenderProcessUnresponsive:
+            case CoreWebView2ProcessFailedKind.FrameRenderProcessExited:
+                _logger.LogError("WebView2: {Tipo} (motivo {Motivo}, codice {Codice}): ricarico index.html",
+                                 pf.ProcessFailedKind, pf.Reason, pf.ExitCode);
+                StopBadgeScan();
+                try { _relayMng?.Toggle(_lightChannel, on: false); } catch { }
+                try
+                {
+                    Browser.CoreWebView2.Navigate(new Uri(Path.Combine(_htmlRoot, "index.html")).AbsoluteUri);
+                }
+                catch (Exception ex)
+                {
+                    _logger.LogError(ex, "WebView2: ricaricamento di index.html non riuscito");
+                    RiavvioApplicazione.Riavvia("ricaricamento della pagina non riuscito");
+                }
+                break;
+
+            case CoreWebView2ProcessFailedKind.GpuProcessExited:
+            case CoreWebView2ProcessFailedKind.UtilityProcessExited:
+            case CoreWebView2ProcessFailedKind.SandboxHelperProcessExited:
+            case CoreWebView2ProcessFailedKind.PpapiPluginProcessExited:
+            case CoreWebView2ProcessFailedKind.PpapiBrokerProcessExited:
+                _logger.LogWarning("WebView2: {Tipo} (motivo {Motivo}, codice {Codice}, {Processo}): ripristino automatico",
+                                   pf.ProcessFailedKind, pf.Reason, pf.ExitCode, pf.ProcessDescription);
+                break;
+
+            default:
+                _logger.LogError("WebView2: {Tipo} (motivo {Motivo}, codice {Codice}): riavvio dell'applicazione",
+                                 pf.ProcessFailedKind, pf.Reason, pf.ExitCode);
+                RiavvioApplicazione.Riavvia($"WebView2 {pf.ProcessFailedKind}");
+                break;
+        }
+    }
 
     private sealed class JsMessage
     {
@@ -908,83 +550,16 @@ public partial class MainWindow : Window
         public int? VisitRequestId { get; set; }
     }
 
-    private sealed class RegistrazioneData
+    /// <summary>Configurazione del programma: chiavi comuni col totem da browser piu' luce e lettore seriale.</summary>
+    private sealed class AppSettings : ImpostazioniTotem
     {
-        public string Nome { get; set; } = string.Empty;
-        public string Cognome { get; set; } = string.Empty;
-        public string Email { get; set; } = string.Empty;
-        public string? Azienda { get; set; }
-        public int? IdReferente { get; set; }
-        public int? IdPoolTitoloVisitatore { get; set; }
-        public string? Note { get; set; }
-        public string? Immagine { get; set; }
-        public string? PrivacyVersion { get; set; }
-    }
-
-    private sealed class AppSettings
-    {
-        public string? StartUrl { get; set; }
-        public string? CameraDeviceLabel { get; set; }
-        public int SuccessRedirectSeconds { get; set; } = 5;
-        public int BookingInactivitySeconds { get; set; } = 60;
-        public string[]? RequiredFields { get; set; }
-        public LocalizationSettings? Localization { get; set; }
-        public SlideshowSettings? Slideshow { get; set; }
         public RelaySettings? Relay { get; set; }
         public ReaderSettings? Reader { get; set; }
-        public ApiSettings? Api { get; set; }
-    }
-
-    private sealed class LocalizationSettings
-    {
-        public string DefaultLanguage { get; set; } = "IT";
-        public string[]? AvailableLanguages { get; set; }
-    }
-
-    private sealed class SlideshowSettings
-    {
-        public string? Folder { get; set; }
-        public int IntervalSeconds { get; set; } = 5;
     }
 
     private sealed class RelaySettings
     {
         public int LightChannel { get; set; } = 1;
-    }
-
-    private sealed class ApiSettings
-    {
-        public string? BaseUrl { get; set; }
-        public string? Username { get; set; }
-        public string? Password { get; set; }
-        public int TimeoutSeconds { get; set; } = 30;
-        public int IdImpianto { get; set; }
-        public bool AutocompleteEnabled_LastName { get; set; } = false;
-        public bool AutocompleteEnabled_Referent { get; set; } = true;
-    }
-
-    private sealed class ApiResponse
-    {
-        public bool Success { get; set; }
-        public string? Error { get; set; }
-        public string? ErrorCode { get; set; }
-    }
-
-    private sealed class AutocompleteSuggestion
-    {
-        public string? FirstName { get; set; }
-        public string? LastName { get; set; }
-        public string? Email { get; set; }
-        public string? Company { get; set; }
-        public string? ContactPerson { get; set; }
-        public DateTime? RequestDate { get; set; }
-    }
-
-    private sealed class ReferentSuggestion
-    {
-        public int Id { get; set; }
-        public string? FirstName { get; set; }
-        public string? LastName { get; set; }
     }
 
     private sealed class ReaderSettings
@@ -993,12 +568,5 @@ public partial class MainWindow : Window
         public int BaudRate { get; set; } = 115200;
         public int DeviceAddress { get; set; } = 254;
         public int PollIntervalMs { get; set; } = 500;
-    }
-
-    private sealed class BadgeValidationResponse
-    {
-        public int Id { get; set; }
-        public string? Numero { get; set; }
-        public string? Codice { get; set; }
     }
 }

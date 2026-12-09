@@ -5,6 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
     <title data-loc="booking.title">Totem - Registrazione Visitatore</title>
     <link rel="stylesheet" href="common.css">
+    <script src="totem-bridge.js"></script>
     <script src="locale/locale.js"></script>
 
     <style>
@@ -53,6 +54,16 @@
             gap: 30px;
             padding: 27px 30px;
             overflow: hidden;
+        }
+
+        /* Foto spenta (Funzioni.Foto) o fotocamera non disponibile: solo il modulo, centrato */
+        body.senza-foto main {
+            grid-template-columns: minmax(0, 1100px);
+            justify-content: center;
+        }
+
+        body.senza-foto #colonnaFoto {
+            display: none;
         }
 
         .column {
@@ -672,7 +683,9 @@
             </div>
 
             <div class="header-center">
-                <img src="logo.png" alt="Logo">
+                <!-- Logo dalla cartella del cliente (window._logoUrl), nascosto se manca -->
+                <img id="logoCliente" alt="Logo" style="display:none" onerror="this.style.display='none'">
+                <script>if (window._logoUrl) { const l = document.getElementById("logoCliente"); l.src = window._logoUrl; l.style.display = ""; }</script>
             </div>
 
             <div class="header-right">
@@ -723,7 +736,7 @@
                         <textarea id="note"></textarea>
                     </div>
 
-                    <div class="field full">
+                    <div class="field full" id="campoTessera">
                         <label data-loc="booking.label.tessera">Tessera visitatore</label>
                         <div class="badge-field-row">
                             <button type="button" class="btn-badge-scan" id="btnReadBadge">
@@ -747,7 +760,7 @@
         </div>
 
         <!-- COLONNA DESTRA: Scansione -->
-        <div class="column">
+        <div class="column" id="colonnaFoto">
             <div class="column-title" id="scanTitle" data-loc-html="booking.scan.titleEmpty">
                 Posiziona il documento sulla piattaforma di scansione<br>
                 e premi il tasto <b>"Effettua scansione"</b>
@@ -783,6 +796,11 @@
             <canvas id="canvas" style="display:none;"></canvas>
         </div>
     </div>
+
+    <!-- Foto dalla fotocamera del dispositivo (solo con window._funzioneFotoDaDispositivo) -->
+    <input type="file" id="fotoDispositivo" accept="image/*" capture="user" style="display:none">
+
+
 
     <!-- ===== Overlay Errore ===== -->
     <div id="errorOverlay" class="error-overlay hidden">
@@ -869,6 +887,25 @@
     <div id="cognomeSuggestions" class="suggestions-dropdown hidden"></div>
 
     <script>
+        // ===== PASSI FACOLTATIVI: FOTO E TESSERA =====
+        // window._funzioneFoto / window._funzioneTessera dalla configurazione (Funzioni.Foto / Funzioni.Tessera).
+        // Senza API della fotocamera (nel browser serve HTTPS o localhost) si procede come con la foto spenta,
+        // oppure, con window._funzioneFotoDaDispositivo (Funzioni.FotoDaDispositivo, solo web), si prende
+        // la foto con la fotocamera del dispositivo tramite <input type="file" capture>.
+        const _fotocameraDisponibile = !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia);
+        const _fotoDaDispositivo = window._funzioneFoto !== false && !_fotocameraDisponibile
+                                   && window._funzioneFotoDaDispositivo === true;
+        if (window._funzioneFoto !== false && !_fotocameraDisponibile)
+            console.warn(_fotoDaDispositivo
+                ? "Fotocamera non disponibile (serve HTTPS o localhost): foto dalla fotocamera del dispositivo"
+                : "Fotocamera non disponibile (serve HTTPS o localhost): registrazione senza foto");
+        const _fotoAttiva = window._funzioneFoto !== false && (_fotocameraDisponibile || _fotoDaDispositivo);
+        const _tesseraAttiva = window._funzioneTessera !== false;
+        if (!_fotoAttiva)
+            document.body.classList.add("senza-foto");
+        if (!_tesseraAttiva)
+            document.getElementById("campoTessera").style.display = "none";
+
         // ===== CAMPI OBBLIGATORI =====
         // Aggiunge "*" alle label dei campi obbligatori definiti in appsettings
         (window._requiredFields || ["nome", "cognome", "email", "immagine"]).forEach(field => {
@@ -943,7 +980,47 @@
         }
 
         btnScan.addEventListener("click", async () => {
+            if (_fotoDaDispositivo) {
+                inputFotoDispositivo.value = "";
+                inputFotoDispositivo.click();
+                return;
+            }
             await openCameraOverlay();
+        });
+
+        // ===== FOTO DALLA FOTOCAMERA DEL DISPOSITIVO (ripiego senza getUserMedia) =====
+        // L'immagine si ritaglia al centro e si ridimensiona a 1280x720, JPEG 0.92: stesso formato
+        // e stesse dimensioni della foto scattata con la fotocamera nella pagina.
+        const inputFotoDispositivo = document.getElementById("fotoDispositivo");
+        const FOTO_L = 1280, FOTO_A = 720;
+
+        inputFotoDispositivo.addEventListener("change", () => {
+            const file = inputFotoDispositivo.files && inputFotoDispositivo.files[0];
+            if (!file) return;
+            const url = URL.createObjectURL(file);
+            const sorgente = new Image();
+            sorgente.onload = () => {
+                URL.revokeObjectURL(url);
+                const scala = Math.max(FOTO_L / sorgente.naturalWidth, FOTO_A / sorgente.naturalHeight);
+                const sw = FOTO_L / scala, sh = FOTO_A / scala;
+                const sx = (sorgente.naturalWidth - sw) / 2, sy = (sorgente.naturalHeight - sh) / 2;
+                canvas.width = FOTO_L;
+                canvas.height = FOTO_A;
+                canvas.getContext("2d").drawImage(sorgente, sx, sy, sw, sh, 0, 0, FOTO_L, FOTO_A);
+
+                const dataUrl = canvas.toDataURL("image/jpeg", 0.92);
+                capturedImageData = dataUrl;
+                img.src = dataUrl;
+                img.style.display = "block";
+                hint.style.display = "none";
+                setHasImage(true);
+            };
+            sorgente.onerror = () => {
+                URL.revokeObjectURL(url);
+                console.warn("Foto dal dispositivo: immagine non leggibile");
+                alert(t("booking.cam.error") + file.name);
+            };
+            sorgente.src = url;
         });
 
         btnDeleteScan.addEventListener("click", () => {
@@ -1329,14 +1406,14 @@
 
             const required = window._requiredFields || ["nome", "cognome", "immagine"];
             const missing = required.filter(field =>
-                field === "immagine" ? !capturedImageData : !formData[field]
+                field === "immagine" ? (_fotoAttiva && !capturedImageData) : !formData[field]
             );
             if (missing.length > 0) {
                 showError(t("booking.error.requiredFields"));
                 return;
             }
 
-            if (!document.getElementById("idPoolTitoloVisitatore").value) {
+            if (_tesseraAttiva && !document.getElementById("idPoolTitoloVisitatore").value) {
                 showError(t("booking.error.tesseraRequired"));
                 return;
             }

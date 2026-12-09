@@ -5,6 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
     <title data-loc="home.title">Totem - Home</title>
     <link rel="stylesheet" href="common.css">
+    <script src="totem-bridge.js"></script>
     <script src="locale/locale.js"></script>
 
     <style>
@@ -15,6 +16,7 @@
 
         main {
             flex: 1;
+            min-height: 0; /* senza, l'immagine allunga main e spinge i pulsanti fuori dallo schermo */
             display: flex;
             align-items: center;
             justify-content: center;
@@ -66,7 +68,9 @@
             </div>
 
             <div class="header-center">
-                <img src="logo.png" alt="Logo">
+                <!-- Logo dalla cartella del cliente (window._logoUrl), nascosto se manca -->
+                <img id="logoCliente" alt="Logo" style="display:none" onerror="this.style.display='none'">
+                <script>if (window._logoUrl) { const l = document.getElementById("logoCliente"); l.src = window._logoUrl; l.style.display = ""; }</script>
             </div>
 
             <div class="header-right">
